@@ -142,50 +142,71 @@
   // Step3 の「次へ」を押した瞬間に、内容品の総重量を計算して
   // sessionStorage に保存する（Step4 の総重量欄に反映するため）
   // ============================================================
-  // Step3 に表示されている全ての「1個あたりの重量」と「個数」を DOM 順に
-  // 収集し、内容品ごとにペアにして合計を返す
+  // 各inputに対して「直近のラベルテキスト」を返す
+  // （input の親を上に辿り、自分より前にある最初の非input要素のtextを取る）
+  function labelOfInput(inp) {
+    let el = inp.parentElement;
+    for (let level = 0; level < 6 && el; level++) {
+      const children = Array.from(el.childNodes);
+      const idx = children.findIndex(
+        c => c === inp || (c.nodeType === 1 && c.contains(inp))
+      );
+      if (idx < 0) { el = el.parentElement; continue; }
+      for (let i = idx - 1; i >= 0; i--) {
+        const c = children[i];
+        if (!c) continue;
+        if (c.nodeType === 1) {
+          if (/^(input|select|textarea|button)$/i.test(c.tagName)) continue;
+          const txt = (c.textContent || "").replace(/\s+/g, " ").trim();
+          if (txt) return txt;
+        } else if (c.nodeType === 3) {
+          const txt = (c.nodeValue || "").replace(/\s+/g, " ").trim();
+          if (txt) return txt;
+        }
+      }
+      el = el.parentElement;
+    }
+    return "";
+  }
+
+  // Step3 で「見えている」重量/個数フィールドを走査し、内容品ごとの
+  // Σ(1個あたりの重量 × 個数) を計算して返す
+  //
+  // 走査方針: 各inputの直近ラベルで判別。折りたたまれた内容品のラベルは
+  // DOMに残っていても、対応する input が非表示なので visibleInputs に入らず、
+  // 別内容品の可視 input を誤って拾うことがない。
   function calcStep3TotalWeight() {
-    const inputs = Array.from(document.querySelectorAll(
+    const visibleInputs = Array.from(document.querySelectorAll(
       'input[type=text], input[type=number], input[type=tel]'
     )).filter(f => f.offsetParent !== null && !f.disabled && !f.readOnly);
 
-    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-    const weightFields = [];
-    const qtyFields = [];
-    const consumed = new Set();
-    let node;
+    const items = []; // {type:"w"|"q", v:Number} をDOM順に
+    for (const inp of visibleInputs) {
+      const lab = labelOfInput(inp);
+      if (/1個あたりの重量/.test(lab)) {
+        const w = parseFloat(inp.value);
+        if (!isNaN(w) && w > 0) items.push({ type: "w", v: w });
+      } else if (/個数/.test(lab) && !/価格|重量|1個あたり/.test(lab)) {
+        const q = parseInt(inp.value, 10);
+        if (!isNaN(q) && q > 0) items.push({ type: "q", v: q });
+      }
+    }
 
-    while ((node = walker.nextNode())) {
-      const txt = (node.nodeValue || "").trim();
-      if (!txt) continue;
-      const isWeight = txt.includes("1個あたりの重量");
-      const isQty = txt.includes("個数") && !txt.includes("1個あたりの重量");
-      if (!isWeight && !isQty) continue;
-
-      const anchor = node.parentElement;
-      if (!anchor) continue;
-      for (const f of inputs) {
-        if (consumed.has(f)) continue;
-        if (anchor.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) {
-          consumed.add(f);
-          if (isWeight) weightFields.push(f);
-          else qtyFields.push(f);
-          break;
+    // 内容品ごとに: 重量 → 次の個数 でペアリング。
+    // 個数が来ずに次の重量が来た内容品は qty=1 で扱う。
+    let total = 0, pendingWeight = null;
+    for (const it of items) {
+      if (it.type === "w") {
+        if (pendingWeight != null) total += pendingWeight;
+        pendingWeight = it.v;
+      } else if (it.type === "q") {
+        if (pendingWeight != null) {
+          total += pendingWeight * it.v;
+          pendingWeight = null;
         }
       }
     }
-
-    let total = 0;
-    for (let i = 0; i < weightFields.length; i++) {
-      const w = parseFloat(weightFields[i].value);
-      if (isNaN(w) || w <= 0) continue;
-      let q = 1;
-      if (i < qtyFields.length) {
-        const qq = parseInt(qtyFields[i].value, 10);
-        if (!isNaN(qq) && qq > 0) q = qq;
-      }
-      total += w * q;
-    }
+    if (pendingWeight != null) total += pendingWeight;
     return total > 0 ? Math.round(total) : null;
   }
 
