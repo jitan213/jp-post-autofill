@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.25.0
+## 現在のバージョン: 1.26.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -98,6 +98,12 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
     トークン一部1点) で3点以上、無ければ名前完全一致で選ぶ。同点は新しい sale_date 優先。
   - 結果は重量欄の下に #jp-urusta-note で表示（緑=入力した / 黄=未接続・未ログイン・該当なし・実重量未入力）。
   - manifest host_permissions に localhost:3000 / 127.0.0.1:3000 を追加。
+  - v1.26.0〜: 名称(placeholder=名称)が空なら、ウルスタの商品名(orders.title / title_jp_cache)から推定して入れる
+    （guessItemName）。カード系(card/TCG/PSA/promo/ポケカ等。SDカード等は除外)→"Trading card"、
+    カメラ本体(camera/body/rangefinder/カメラ等。「for ○○ camera」は除外)→"camera w/o battery"、
+    レンズ(lens/Nikkor/Takumar/レンズ/「50mm f1.8」形式等)→"camera lens"。判定不能(ポケモングッズ等)は空のまま。
+    background は実重量が無くても一致した注文の title を返す（weight は空文字）。
+  - 品名ボタン列の右端に「✕ 名称クリア」ボタン（その内容品の名称欄を空にする）。
 - 価格初期値（v1.22.0〜）: placeholder「1個あたりの価格」の欄が空なら 3000 を入れる（DEFAULT_PRICE,
   fillDefaultPrice）。各欄1回だけ（data-jp-price-init）で、ユーザーが消した後は再入力しない。
 - 品名クイックボタン（v1.20.0〜）: 各内容品の「自分の内容品帳から選択」と「一覧から選択」の

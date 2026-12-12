@@ -382,6 +382,24 @@
   // 押すとその内容品の「名称」欄に入る
   const QUICK_NAMES = ["camera w/o battery", "camera lens", "Trading card"];
 
+  // ウルスタの商品名 → 名称の初期値（v1.26.0〜）
+  //   レンズ単体 → camera lens / カメラ本体 → camera w/o battery / ポケカ等のカード → Trading card
+  //   判定できない商品（ポケモンのグッズ等）は空のまま
+  function guessItemName(title, titleJp) {
+    const t = ((title || "") + " " + (titleJp || "")).normalize("NFKC");
+    // SDカード等の付属品は「カード」扱いしない
+    const tc = t.replace(/\b(sd|sdhc|cf|xd|memory|micro\s?sd)\s*cards?\b|sdカード|メモリーカード/gi, " ");
+    const isCard = /\b(cards?|tcg|ccg|psa|bgs|cgc|booster|promo|holo)\b|ポケカ|カード|トレカ/i.test(tc);
+    if (isCard) return "Trading card";
+    // 「for Canon camera」のような“対応機種”表記はカメラ本体扱いしない
+    const noFor = t.replace(/\bfor\s+[^,()/]*?\b(camera|body)\b/gi, " ");
+    const isCamera = /\b(camera|cameras|body|slr|dslr|rangefinder|mirrorless|camcorder)\b|カメラ|ボディ/i.test(noFor);
+    if (isCamera) return "camera w/o battery";
+    const isLens = /\b(lens|lenses|nikkor|hexanon|rokkor|takumar|zuiko|summicron|planar|sonnar)\b|レンズ|\d{2,3}\s?mm\s*f\/?\s?\d/i.test(t);
+    if (isLens) return "camera lens";
+    return "";
+  }
+
   const norm = (t) => (t || "").replace(/\s+/g, "");
   function textOf(el) {
     if (el.tagName === "INPUT") return norm(el.value);
@@ -433,6 +451,21 @@
       });
       bar.appendChild(btn);
     });
+    // 名称欄を空にするボタン（初期値が違う時用）
+    const clr = document.createElement("button");
+    clr.type = "button";
+    clr.textContent = "✕ 名称クリア";
+    clr.title = "名称欄の文字をすべて消す";
+    clr.style.cssText =
+      "padding:6px 10px;font-size:13px;border:1px solid #888;color:#555;" +
+      "background:#f3f3f3;border-radius:4px;cursor:pointer;font-family:inherit;white-space:nowrap;";
+    clr.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const nf = getNameField();
+      if (nf) { setValue(nf, ""); nf.focus(); }
+    });
+    bar.appendChild(clr);
     return bar;
   }
 
@@ -544,15 +577,38 @@
     if (urustaState !== "ready") return;
 
     const r = urustaResult;
-    if ((field.value || "").trim() === "") {
+    const msgs = [];
+    let good = true;
+
+    // 名称（空欄の時だけ。ウルスタの商品名から推定）
+    const nameField = Array.from(document.querySelectorAll("input"))
+      .find(x => x.offsetParent !== null && !x.disabled && !x.readOnly && (x.placeholder || "").trim() === "名称");
+    const guess = guessItemName(r.title, r.titleJp);
+    if (nameField && guess && (nameField.value || "").trim() === "") {
+      nameField.value = guess;
+      nameField.dispatchEvent(new Event("input", { bubbles: true }));
+      nameField.dispatchEvent(new Event("change", { bubbles: true }));
+      msgs.push(`名称「${guess}」`);
+    } else if (nameField && !guess && (nameField.value || "").trim() === "") {
+      msgs.push("名称は商品名から判定できませんでした");
+      good = false;
+    }
+
+    // 1個あたりの重量
+    if (!r.weight) {
+      msgs.push("実重量はウルスタで未入力です");
+      good = false;
+    } else if ((field.value || "").trim() === "") {
       field.value = r.weight;
       field.dispatchEvent(new Event("input", { bubbles: true }));
       field.dispatchEvent(new Event("change", { bubbles: true }));
-      const extra = r.matches > 1 ? `（同じ宛先の未発送注文が${r.matches}件あります。確認してください）` : "";
-      showUrustaNote(field, `ウルスタの実重量 ${r.weight}g を入れました（${r.buyer} 様）${extra}`, true);
+      msgs.push(`実重量 ${r.weight}g`);
     } else {
-      showUrustaNote(field, `ウルスタの実重量は ${r.weight}g です（すでに入力済みのため変更していません）`, true);
+      msgs.push(`実重量は ${r.weight}g（入力済みのため変更なし）`);
     }
+
+    const extra = r.matches > 1 ? `／同じ宛先の未発送注文が${r.matches}件あります。確認してください` : "";
+    showUrustaNote(field, `ウルスタ（${r.buyer} 様）: ${msgs.join("・")}${extra}`, good && r.matches <= 1);
     urustaState = "filled";
   }
 

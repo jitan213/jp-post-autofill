@@ -105,14 +105,16 @@ async function findUrustaWeight(want) {
     scored.sort((x, y) => y.s - x.s || String(y.o.sale_date).localeCompare(String(x.o.sale_date)));
     if (!scored.length) return { ok: false, error: "ウルスタに一致する未発送の注文がありません" };
     const best = scored.filter(x => x.s === scored[0].s);
+    // 実重量が入っている注文を優先（無ければ商品名だけ返す）
     const withWeight = best.filter(x => Number(x.o.actual_weight_g) > 0);
-    if (!withWeight.length) return { ok: false, error: "ウルスタの実重量が未入力です", buyer: best[0].o.buyer_name };
-    const o = withWeight[0].o;
+    const o = (withWeight[0] || best[0]).o;
+    const w = Number(o.actual_weight_g);
     return {
       ok: true,
-      weight: String(Math.round(Number(o.actual_weight_g))),
+      weight: w > 0 ? String(Math.round(w)) : "",
       buyer: o.buyer_name || "",
       title: o.title || "",
+      titleJp: o.title_jp_cache || "",
       matches: best.length
     };
   }
