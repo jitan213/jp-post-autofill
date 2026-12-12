@@ -288,23 +288,25 @@
     return false;
   }
 
-  // 内容品1トグルが閉じていたら開く
+  // 内容品1トグルが閉じていたら開く（開いていれば触らない）
+  function contentOneIsOpen() {
+    return Array.from(document.querySelectorAll("input"))
+      .some(f => (f.placeholder || "").includes("名称") && f.offsetParent !== null);
+  }
   function openContentToggle() {
-    // 「内容品 1」の見出し要素を探す
-    const headers = Array.from(document.querySelectorAll("*")).filter(el => {
-      const tx = (el.textContent || "").trim();
-      return /^内容品\s*1/.test(tx) && el.children.length <= 3;
-    });
-    for (const h of headers) {
-      // すでに中身（名称欄など）が見えていれば開いているとみなす
-      const alreadyOpen = fieldAfterText(["名称"], "input[type=text]");
-      if (alreadyOpen && alreadyOpen.offsetParent !== null) return false;
-      // クリックできそうな要素をクリック
-      const clickable = h.closest("a, button, [role='button'], div") || h;
-      clickable.click();
-      return true;
-    }
-    return false;
+    if (contentOneIsOpen()) return true;
+    // 「内容品１」「内容品 1」の見出し（全角数字にも対応。内容品10 などは除外）
+    const re = /^内容品\s*[1１](?![0-9０-９])/;
+    const headers = Array.from(document.querySelectorAll("a, button, [role='button'], div, span, p, h2, h3, h4, dt, th"))
+      .filter(el => el.offsetParent !== null && re.test((el.textContent || "").trim()) &&
+        (el.textContent || "").trim().length <= 12);
+    if (!headers.length) return false;
+    // 一番内側の見出しのクリック可能な祖先をクリック
+    headers.sort((x, y) => (x.textContent || "").length - (y.textContent || "").length);
+    const h = headers[0];
+    const clickable = h.closest("a, button, [role='button']") || h;
+    clickable.click();
+    return true;
   }
 
   let step3Done = false;
@@ -430,27 +432,30 @@
     // Step3 の「次へ」で総重量を保存する仕込みを常時セット
     armStep4OnNext();
 
-    // 自動入力（エアパケ選択・個数・危険物）は Step2 の「次へ」から来た時だけ発動
-    if (!cameFromStep2()) return;
+    // 自動入力（エアパケ選択・内容品1を開く・個数・危険物）は
+    // Step3画面（MSM2100Next）に来た時点で毎回発動（ページ読み込みごとに1回）
+    const onStep3Url = /MSM2100/i.test(location.pathname + location.search);
+    if (!cameFromStep2() && !onStep3Url) return;
     if (step3Done) return;
 
+    step3Done = true;        // 二重起動防止（以降はタイマー内でリトライ）
     selectAirPacket();       // 国際エアパケットを自動選択
-    openContentToggle();     // 内容品1を開く
     // 描画が遅れることがあるので数回リトライ
     let tries = 0;
     const iv = setInterval(() => {
+      if (!airPacketDone) selectAirPacket();
+      openContentToggle();     // 内容品1を開く（エアパケ選択で再描画されることがあるので毎回確認）
       addQuickNameButtons();
       const q = fillQuantity();
       const d = fillDangerCheck();
       const dangerOn = !!document.querySelector('input[type="checkbox"]:checked');
       tries++;
       const qtyOk = q || ((fieldAfterText(["個数"], "input[type=text], input[type=number], input[type=tel]") || {}).value);
-      if ((d || dangerOn) && qtyOk) {
-        step3Done = true;
+      if ((d || dangerOn) && qtyOk && airPacketDone && contentOneIsOpen()) {
         try { sessionStorage.removeItem("jpAutoStep3"); } catch (_) {} // 使い切ったら消す
         clearInterval(iv);
       }
-      if (tries >= 8) { clearInterval(iv); } // 最大約2.4秒
+      if (tries >= 15) { clearInterval(iv); } // 最大約4.5秒
     }, 300);
     // 「次へ」は自動で押しません（名称・価格は手入力のため）
   }

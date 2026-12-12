@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.20.0
+## 現在のバージョン: 1.21.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -74,8 +74,10 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   push と gh release create まで行う（ユーザー要望 2026-12-12）。
 
 ### Step3「発送種別と内容品」
-- **Step2で「次へ」を押して遷移してきた時だけ**自動入力が発動
-  （sessionStorage "jpAutoStep3" フラグで受け渡し。content.js の cameFromStep2）。
+- v1.21.0〜: Step3画面（URL に MSM2100 を含む＝MSM2100Next）を開いた時点で毎回自動入力が発動
+  （従来の sessionStorage "jpAutoStep3" フラグ経由でも発動）。ページ読み込みごとに1回、約4.5秒リトライ。
+  内容品1の開閉判定は placeholder="名称" の入力欄が見えているか（contentOneIsOpen）。
+  見出しは「内容品１」（全角数字）なので正規表現は [1１] で判定。
 - 発動時: 国際エアパケット自動選択 / 内容品1トグルを開く / 個数=1 /
   「危険物に関しての確認」チェックON。**「次へ」は自動で押さない**（名称・価格は手入力）。
 - 品名クイックボタン（v1.20.0〜）: 各内容品の「自分の内容品帳から選択」と「一覧から選択」の
