@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.26.0
+## 現在のバージョン: 1.27.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -86,6 +86,9 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   - 内容品の見出し: `dl.naiyou__accordion > dt.accordion__toggle.naiyou__accordion__toggle`「内容品１」。開くと dt に .active。
     中身は `dd.accordion__body`。入力欄 placeholder: 名称 / 重量 / HSコード / 1個あたりの価格 / 個数。
   - 発送方法は `input[name=result-list2]`（種別選択前は disabled）。
+  - 危険物チェック（v1.27.0で対応）: `input#items.danger[name=items.danger]`（非表示、idにドットあり）＋
+    `label.kiken__label[for=items.danger]`。label クリックでONになることを実機で確認。
+    もう1つの非表示チェック `#check1` は別物なので触らない。ページ読み込みごとに1回だけON（dangerDone）。
 - 発動時: 国際エアパケット自動選択 / 内容品1トグルを開く / 個数=1 /
   「危険物に関しての確認」チェックON。**「次へ」は自動で押さない**（名称・価格は手入力）。
 - **ウルスタ連携（v1.23.0〜）**: Step3で内容品1の「1個あたりの重量（g）」(placeholder=重量)が空なら、
@@ -169,7 +172,7 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
    - 特に selectAirPacket() が郵便局の発送種別ボタンの実DOMに当たるか要確認。
      現状は "国際エアパケット" というテキスト/alt を持つ要素を探してクリックしている。
      実際のHTML構造（imgのalt か、隣接labelか、input[type=radio]か）を見て要調整。
-   - fillDangerCheck() が「危険物に関しての確認」の正しいチェックボックスを掴めているか。
+   - （v1.27.0で確認済み）fillDangerCheck() は #items.danger の label をクリック。
    - openContentToggle() が内容品1の開閉をトグルできているか（既に開いている場合は触らない設計）。
 2. 品名ボタンの候補追加・編集（QUICK_NAMES）。ユーザー要望で増える可能性。
 3. Step3で「次へ」まで自動化するかは保留（現在は手動。名称・価格が手入力のため）。

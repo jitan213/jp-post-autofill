@@ -270,8 +270,24 @@
   }
 
   // 「危険物に関しての確認」チェックボックスを探してON
+  // 実DOM（2026-12-12確認）: input#items.danger[name=items.danger]（非表示）＋ label.kiken__label[for=items.danger]。
+  // チェックボックス本体は非表示なので label をクリックしてONにする。ページ読み込みごとに1回だけ
+  // （ユーザーが自分で外した後は付け直さない）。
+  let dangerDone = false;
   function fillDangerCheck() {
-    // ラベル文字の近くにあるチェックボックスを優先
+    const real = document.getElementById("items.danger") ||
+      document.querySelector('input[type="checkbox"][name="items.danger"]');
+    if (real) {
+      if (dangerDone) return true;
+      if (real.checked) { dangerDone = true; return true; }
+      if (real.disabled) return false;
+      const lb = document.querySelector('label[for="items.danger"]') || real.closest("label");
+      if (lb) lb.click();
+      if (!real.checked) checkBox(real);
+      dangerDone = real.checked;
+      return real.checked;
+    }
+    // ラベル文字の近くにあるチェックボックスを優先（旧方式のフォールバック）
     const boxes = Array.from(document.querySelectorAll('input[type="checkbox"]'))
       .filter(b => b.offsetParent !== null && !b.disabled);
     if (boxes.length === 0) return false;
@@ -623,6 +639,8 @@
     addQuickNameButtons();
     // 価格の初期値（内容品を開いた時・追加した時も反映）
     fillDefaultPrice();
+    // 危険物に関しての確認（内容品欄が出ていれば1回だけON）
+    fillDangerCheck();
     // ウルスタの実重量を1個あたりの重量へ
     fillWeightFromUrusta();
     // Step3 の「次へ」で総重量を保存する仕込みを常時セット
@@ -644,7 +662,8 @@
       addQuickNameButtons();
       const q = fillQuantity();
       const d = fillDangerCheck();
-      const dangerOn = !!document.querySelector('input[type="checkbox"]:checked');
+      const realDanger = document.getElementById("items.danger");
+      const dangerOn = realDanger ? realDanger.checked : !!document.querySelector('input[type="checkbox"]:checked');
       tries++;
       const qtyOk = q || ((fieldAfterText(["個数"], "input[type=text], input[type=number], input[type=tel]") || {}).value);
       if ((d || dangerOn) && qtyOk && airPacketDone && contentOneIsOpen()) {
