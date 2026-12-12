@@ -546,12 +546,13 @@
     return f || fieldAfterText(["1個あたりの重量", "１個あたりの重量"], "input[type=text], input[type=number], input[type=tel]");
   }
 
-  function showUrustaNote(field, text, ok) {
+  function showUrustaNote(field, text, ok, id) {
     if (!field) return;
-    let note = document.getElementById("jp-urusta-note");
+    id = id || "jp-urusta-note";
+    let note = document.getElementById(id);
     if (!note) {
       note = document.createElement("div");
-      note.id = "jp-urusta-note";
+      note.id = id;
       field.insertAdjacentElement("afterend", note);
     }
     note.style.cssText = "font-size:12px;margin:4px 0 0;padding:4px 8px;border-radius:4px;" +
@@ -593,38 +594,35 @@
     if (urustaState !== "ready") return;
 
     const r = urustaResult;
-    const msgs = [];
-    let good = true;
+    const who = `ウルスタ（${r.buyer} 様）`;
 
-    // 名称（空欄の時だけ。ウルスタの商品名から推定）
+    // 名称（空欄の時だけ。ウルスタの商品名から推定）→ 名称欄の下に表示
     const nameField = Array.from(document.querySelectorAll("input"))
       .find(x => x.offsetParent !== null && !x.disabled && !x.readOnly && (x.placeholder || "").trim() === "名称");
     const guess = guessItemName(r.title, r.titleJp);
-    if (nameField && guess && (nameField.value || "").trim() === "") {
-      nameField.value = guess;
-      nameField.dispatchEvent(new Event("input", { bubbles: true }));
-      nameField.dispatchEvent(new Event("change", { bubbles: true }));
-      msgs.push(`名称「${guess}」`);
-    } else if (nameField && !guess && (nameField.value || "").trim() === "") {
-      msgs.push("名称は商品名から判定できませんでした");
-      good = false;
+    if (nameField && (nameField.value || "").trim() === "") {
+      if (guess) {
+        nameField.value = guess;
+        nameField.dispatchEvent(new Event("input", { bubbles: true }));
+        nameField.dispatchEvent(new Event("change", { bubbles: true }));
+        showUrustaNote(nameField, `${who}の商品名から名称「${guess}」を入れました`, true, "jp-urusta-name-note");
+      } else {
+        showUrustaNote(nameField, `${who}: 商品名から名称を判定できませんでした`, false, "jp-urusta-name-note");
+      }
     }
 
-    // 1個あたりの重量
+    // 1個あたりの重量 → 重量欄の下に表示
+    const extra = r.matches > 1 ? `／同じ宛先の未発送注文が${r.matches}件あります。確認してください` : "";
     if (!r.weight) {
-      msgs.push("実重量はウルスタで未入力です");
-      good = false;
+      showUrustaNote(field, `${who}: 実重量がウルスタで未入力です${extra}`, false);
     } else if ((field.value || "").trim() === "") {
       field.value = r.weight;
       field.dispatchEvent(new Event("input", { bubbles: true }));
       field.dispatchEvent(new Event("change", { bubbles: true }));
-      msgs.push(`実重量 ${r.weight}g`);
+      showUrustaNote(field, `${who}の実重量 ${r.weight}g を入れました${extra}`, r.matches <= 1);
     } else {
-      msgs.push(`実重量は ${r.weight}g（入力済みのため変更なし）`);
+      showUrustaNote(field, `${who}の実重量は ${r.weight}g です（入力済みのため変更なし）${extra}`, r.matches <= 1);
     }
-
-    const extra = r.matches > 1 ? `／同じ宛先の未発送注文が${r.matches}件あります。確認してください` : "";
-    showUrustaNote(field, `ウルスタ（${r.buyer} 様）: ${msgs.join("・")}${extra}`, good && r.matches <= 1);
     urustaState = "filled";
   }
 

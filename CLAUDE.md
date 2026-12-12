@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.27.0
+## 現在のバージョン: 1.28.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -107,6 +107,8 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
     レンズ(lens/Nikkor/Takumar/レンズ/「50mm f1.8」形式等)→"camera lens"。判定不能(ポケモングッズ等)は空のまま。
     background は実重量が無くても一致した注文の title を返す（weight は空文字）。
   - 品名ボタン列の右端に「✕ 名称クリア」ボタン（その内容品の名称欄を空にする）。
+  - v1.28.0〜: お知らせ表示を分割。名称の結果は名称欄の下（#jp-urusta-name-note）、
+    実重量の結果は重量欄の下（#jp-urusta-note）。
 - 価格初期値（v1.22.0〜）: placeholder「1個あたりの価格」の欄が空なら 3000 を入れる（DEFAULT_PRICE,
   fillDefaultPrice）。各欄1回だけ（data-jp-price-init）で、ユーザーが消した後は再入力しない。
 - 品名クイックボタン（v1.20.0〜）: 各内容品の「自分の内容品帳から選択」と「一覧から選択」の
