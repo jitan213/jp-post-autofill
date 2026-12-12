@@ -51,3 +51,78 @@ chrome.runtime.onStartup.addListener(checkAndBadge);
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "updateCheck") checkAndBadge();
 });
+
+// ============================================================
+// ウルスタ連携（v1.23.0〜）
+// 国際郵便の宛先（名前・郵便番号）からウルスタの未発送注文を探し、
+// 発送準備画面で入力した「実重量」を返す。
+// ウルスタにログイン中のブラウザのCookieでAPIを読むだけ（書き込みはしない）。
+// ============================================================
+const URUSTA_URLS = ["http://localhost:3000", "http://127.0.0.1:3000"];
+
+function normKey(s) {
+  return (s || "")
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+function nameTokens(s) {
+  return (s || "")
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .toLowerCase().split(/[^a-z0-9]+/).filter(t => t.length >= 2);
+}
+
+function scoreOrder(o, want) {
+  let score = 0;
+  const p1 = normKey(o.ship_postal), p2 = normKey(want.postal);
+  if (p1 && p2 && p1 === p2) score += 2;
+  const n1 = normKey(o.buyer_name), n2 = normKey(want.name);
+  if (n1 && n2 && n1 === n2) score += 2;
+  else {
+    const a = nameTokens(o.buyer_name), b = new Set(nameTokens(want.name));
+    const hit = a.filter(t => b.has(t)).length;
+    if (hit >= 2) score += 2; else if (hit === 1) score += 1;
+  }
+  return score;
+}
+
+async function findUrustaWeight(want) {
+  let lastErr = "ウルスタに接続できません（起動していますか？）";
+  for (const base of URUSTA_URLS) {
+    let res;
+    try {
+      res = await fetch(`${base}/api/orders?status=all`, { credentials: "include", cache: "no-store" });
+    } catch (_) { continue; }
+    if (res.status === 401) { lastErr = "ウルスタにログインしていません"; continue; }
+    if (!res.ok) { lastErr = `ウルスタAPIエラー (${res.status})`; continue; }
+    const data = await res.json();
+    const items = (data.items || []).filter(o => !o.shipped && !o.cancelled);
+    const all = items.map(o => ({ o, s: scoreOrder(o, want) }));
+    // 郵便番号＋名前の一部以上で一致。無ければ「名前が完全一致」だけでも可
+    let scored = all.filter(x => x.s >= 3);
+    if (!scored.length) {
+      scored = all.filter(x => normKey(x.o.buyer_name) && normKey(x.o.buyer_name) === normKey(want.name));
+    }
+    scored.sort((x, y) => y.s - x.s || String(y.o.sale_date).localeCompare(String(x.o.sale_date)));
+    if (!scored.length) return { ok: false, error: "ウルスタに一致する未発送の注文がありません" };
+    const best = scored.filter(x => x.s === scored[0].s);
+    const withWeight = best.filter(x => Number(x.o.actual_weight_g) > 0);
+    if (!withWeight.length) return { ok: false, error: "ウルスタの実重量が未入力です", buyer: best[0].o.buyer_name };
+    const o = withWeight[0].o;
+    return {
+      ok: true,
+      weight: String(Math.round(Number(o.actual_weight_g))),
+      buyer: o.buyer_name || "",
+      title: o.title || "",
+      matches: best.length
+    };
+  }
+  return { ok: false, error: lastErr };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || msg.type !== "URUSTA_WEIGHT") return;
+  findUrustaWeight(msg.data || {})
+    .then(sendResponse)
+    .catch(e => sendResponse({ ok: false, error: String(e && e.message || e) }));
+  return true; // 非同期で返す
+});

@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.22.0
+## 現在のバージョン: 1.23.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -80,6 +80,16 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   見出しは「内容品１」（全角数字）なので正規表現は [1１] で判定。
 - 発動時: 国際エアパケット自動選択 / 内容品1トグルを開く / 個数=1 /
   「危険物に関しての確認」チェックON。**「次へ」は自動で押さない**（名称・価格は手入力）。
+- **ウルスタ連携（v1.23.0〜）**: Step3で内容品1の「1個あたりの重量（g）」(placeholder=重量)が空なら、
+  ウルスタ発送準備の「実重量」(orders.actual_weight_g)を入れる。
+  - 宛先の受け渡し: popupの「フォームに入力」時、および Step2 の「次へ」クリック時にフォームの名前・郵便番号を
+    sessionStorage "jpRecipient" に保存（content.js saveRecipient / captureRecipientFromForm）。
+  - 取得: content.js → background.js へ "URUSTA_WEIGHT" メッセージ → background が
+    http://localhost:3000/api/orders?status=all を credentials:include で GET（ウルスタのログインCookie使用。
+    ウルスタ側の改修は不要・読み取りのみ）。未発送・未キャンセルの注文から 郵便番号一致(2点)+名前一致(2点/
+    トークン一部1点) で3点以上、無ければ名前完全一致で選ぶ。同点は新しい sale_date 優先。
+  - 結果は重量欄の下に #jp-urusta-note で表示（緑=入力した / 黄=未接続・未ログイン・該当なし・実重量未入力）。
+  - manifest host_permissions に localhost:3000 / 127.0.0.1:3000 を追加。
 - 価格初期値（v1.22.0〜）: placeholder「1個あたりの価格」の欄が空なら 3000 を入れる（DEFAULT_PRICE,
   fillDefaultPrice）。各欄1回だけ（data-jp-price-init）で、ユーザーが消した後は再入力しない。
 - 品名クイックボタン（v1.20.0〜）: 各内容品の「自分の内容品帳から選択」と「一覧から選択」の

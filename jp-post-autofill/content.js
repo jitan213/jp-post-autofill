@@ -110,6 +110,7 @@
       if (phoneField && d.phone) setValue(phoneField, d.phone);
       else if (d.phone) skipped.push("電話番号");
 
+      saveRecipient(d.name, d.postal);
       sendResponse({ ok: true, skipped });
     } catch (e) {
       sendResponse({ ok: false, error: "入力中にエラー: " + e.message });
@@ -125,6 +126,19 @@
     const t = document.body ? document.body.innerText : "";
     return t.includes("お届け先入力");
   }
+  // 宛先（名前・郵便番号）を Step3 へ受け渡す（ウルスタの注文を探すため）
+  function saveRecipient(name, postal) {
+    const n = (name || "").replace(/\s+/g, " ").trim();
+    const p = (postal || "").trim();
+    if (!n && !p) return;
+    try { sessionStorage.setItem("jpRecipient", JSON.stringify({ name: n, postal: p })); } catch (_) {}
+  }
+  function captureRecipientFromForm() {
+    const nf = fieldAfterText(["名前会社名", "名前・会社名", "お名前"], "textarea, input[type=text]");
+    const pf = fieldAfterText(["郵便番号"], "input[type=text], input[type=tel]");
+    if ((nf && nf.value) || (pf && pf.value)) saveRecipient(nf && nf.value, pf && pf.value);
+  }
+
   function armStep3OnNext() {
     if (!isStep2()) return;
     document.addEventListener("click", (e) => {
@@ -133,6 +147,7 @@
       const txt = (el.textContent || el.value || "").replace(/\s/g, "");
       if (txt === "次へ") {
         try { sessionStorage.setItem("jpAutoStep3", "1"); } catch (_) {}
+        try { captureRecipientFromForm(); } catch (_) {}
       }
     }, true);
   }
@@ -441,6 +456,79 @@
     return any;
   }
 
+  // ============================================================
+  // ウルスタ連携: 宛先からウルスタの注文を探し、実重量を
+  // 内容品1の「1個あたりの重量（g）」に入れる（空欄の時だけ）
+  // ============================================================
+  let urustaState = "idle";   // idle → loading → ready / failed / filled
+  let urustaResult = null;
+
+  function weightFieldOfContent1() {
+    const f = Array.from(document.querySelectorAll("input"))
+      .find(x => x.offsetParent !== null && !x.disabled && !x.readOnly &&
+        (x.placeholder || "").trim() === "重量");
+    return f || fieldAfterText(["1個あたりの重量", "１個あたりの重量"], "input[type=text], input[type=number], input[type=tel]");
+  }
+
+  function showUrustaNote(field, text, ok) {
+    if (!field) return;
+    let note = document.getElementById("jp-urusta-note");
+    if (!note) {
+      note = document.createElement("div");
+      note.id = "jp-urusta-note";
+      field.insertAdjacentElement("afterend", note);
+    }
+    note.style.cssText = "font-size:12px;margin:4px 0 0;padding:4px 8px;border-radius:4px;" +
+      (ok ? "background:#e8f5e9;color:#1b5e20;border:1px solid #a5d6a7;"
+          : "background:#fff6d8;color:#6b4e00;border:1px solid #e0b84a;");
+    note.textContent = text;
+  }
+
+  function fillWeightFromUrusta() {
+    if (urustaState === "filled" || urustaState === "failed-shown") return;
+
+    if (urustaState === "idle") {
+      let want = null;
+      try { want = JSON.parse(sessionStorage.getItem("jpRecipient") || "null"); } catch (_) {}
+      if (!want || (!want.name && !want.postal)) { urustaState = "no-recipient"; return; }
+      urustaState = "loading";
+      try {
+        chrome.runtime.sendMessage({ type: "URUSTA_WEIGHT", data: want }, (res) => {
+          if (chrome.runtime.lastError || !res) {
+            urustaResult = { ok: false, error: "ウルスタに接続できません" };
+          } else {
+            urustaResult = res;
+          }
+          urustaState = urustaResult.ok ? "ready" : "failed";
+          fillWeightFromUrusta();
+        });
+      } catch (_) { urustaState = "failed"; urustaResult = { ok: false, error: "ウルスタに接続できません" }; }
+      return;
+    }
+
+    const field = weightFieldOfContent1();
+    if (!field) return; // 内容品1がまだ開いていない → 次の画面変化で再挑戦
+
+    if (urustaState === "failed") {
+      showUrustaNote(field, "ウルスタ: " + (urustaResult && urustaResult.error || "取得できませんでした"), false);
+      urustaState = "failed-shown";
+      return;
+    }
+    if (urustaState !== "ready") return;
+
+    const r = urustaResult;
+    if ((field.value || "").trim() === "") {
+      field.value = r.weight;
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+      const extra = r.matches > 1 ? `（同じ宛先の未発送注文が${r.matches}件あります。確認してください）` : "";
+      showUrustaNote(field, `ウルスタの実重量 ${r.weight}g を入れました（${r.buyer} 様）${extra}`, true);
+    } else {
+      showUrustaNote(field, `ウルスタの実重量は ${r.weight}g です（すでに入力済みのため変更していません）`, true);
+    }
+    urustaState = "filled";
+  }
+
   function cameFromStep2() {
     try { return sessionStorage.getItem("jpAutoStep3") === "1"; } catch (_) { return false; }
   }
@@ -452,6 +540,8 @@
     addQuickNameButtons();
     // 価格の初期値（内容品を開いた時・追加した時も反映）
     fillDefaultPrice();
+    // ウルスタの実重量を1個あたりの重量へ
+    fillWeightFromUrusta();
     // Step3 の「次へ」で総重量を保存する仕込みを常時セット
     armStep4OnNext();
 
@@ -531,7 +621,7 @@
   }
   const observer = new MutationObserver(() => {
     // Step3/Step4から離れたらフラグをリセット
-    if (!isStep3()) { step3Done = false; }
+    if (!isStep3()) { step3Done = false; if (urustaState !== "loading") urustaState = "idle"; }
     if (!isStep4()) { step4Done = false; }
     runAll();
   });
