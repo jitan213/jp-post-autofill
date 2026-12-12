@@ -18,6 +18,8 @@ Fold6 では Lemur Browser で拡張を使う。
   - `manifest.json` … MV3。**key を含む**（拡張ID固定用。消さないこと）
   - `content.js`   … 郵便局サイトに注入。Step2住所入力＆Step3自動処理の本体
   - `popup.html` / `popup.js` … ポップアップUI。住所貼り付け解析＆更新確認
+  - `parser.js` … 住所解析の共通部品（parseAddress / toAscii / listReplacements / 州・郵便番号テーブル）。
+    popup.html と content script（parser.js → content.js の順）の両方で読み込む（v1.31.0〜）
   - `background.js` … 更新バッジ（サーバーのversion.jsonを定期確認）＋ウルスタ連携（実重量取得・追跡番号登録）
   - `gmail.js` … Gmail上で日本郵便の控えメールを読み、ウルスタへ追跡番号を登録（v1.30.0〜）
 - `jp-post-server/` … Fold6配布用のミニ配信サーバー（依存ゼロ, port 3999）
@@ -29,7 +31,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.30.0
+## 現在のバージョン: 1.31.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -59,6 +61,11 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   米加豪の州略称に対応。1行30字/名前3行・住所6行で自動改行。
 - 「フォームに入力」で content.js が各欄を埋める（ラベル文字→直後のinputを探す方式）。
 - 国名は郵便局のプルダウンから前方一致で自動選択。
+- **Step2画面内の貼り付け欄（v1.31.0〜）**: 拡張アイコンを押さなくても、ステップ表示(.form__breadcrumbs)の直後に
+  #jp-paste-panel を設置。貼り付けると 250ms 後に parseAddress → toAscii → fillAddressForm で自動入力し、
+  解析結果・特殊文字の置換一覧・入力結果を表示。「もう一度入力」「クリア」ボタンあり。
+  fillAddressForm は popup の FILL_ADDRESS と共通。fieldAfterText は拡張自身の部品(#jp-paste-panel 等)の
+  文字・入力欄を無視する（パネル内の「住所」「郵便番号」の文字に誤反応しないため）。
 - **州名フォールバック (v1.10.0〜)**: 住所テキストに州が無くても郵便番号から推定して埋める。
   - フランス: 郵便番号先頭2桁 → 県名（FR_DEPT テーブル。20xxx はコルシカ、97x は海外県）
   - 米国: ZIP 先頭3桁 → 州略称（US_ZIP_RANGES）

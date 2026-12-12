@@ -8,13 +8,16 @@
   // ---- ラベル文字列 → その直後にある入力欄を探す ----
   function fieldAfterText(keywords, selector) {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    // 拡張自身が画面に足した部品（貼り付け欄・お知らせ等）の文字や入力欄は対象外
+    const OWN = "#jp-paste-panel, .jp-quick-names, #jp-urusta-note, #jp-urusta-name-note";
     const visibleFields = Array.from(document.querySelectorAll(selector)).filter(
-      f => f.type !== "hidden" && !f.disabled && !f.readOnly
+      f => f.type !== "hidden" && !f.disabled && !f.readOnly && !f.closest(OWN)
     );
     let node;
     while ((node = walker.nextNode())) {
       const txt = (node.nodeValue || "").trim();
       if (!txt) continue;
+      if (node.parentElement && node.parentElement.closest(OWN)) continue;
       if (keywords.some(k => txt.includes(k))) {
         const anchor = node.parentElement;
         if (!anchor) continue;
@@ -73,12 +76,10 @@
     return result.slice(0, maxLines).join("\n");
   }
 
-  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg.type !== "FILL_ADDRESS") return;
-    const d = msg.data;
+  // ---- 住所をフォームに入れる（popup からも、Step2 画面内の貼り付け欄からも使う） ----
+  function fillAddressForm(d) {
     const skipped = [];
-
-    try {
+    {
       // 名前・会社名（1行30文字 × 最大3行）
       const nameField = fieldAfterText(["名前会社名", "名前・会社名", "お名前"], "textarea, input[type=text]");
       if (nameField && d.name) setValue(nameField, wrapLines(d.name, 30, 3));
@@ -111,7 +112,14 @@
       else if (d.phone) skipped.push("電話番号");
 
       saveRecipient(d.name, d.postal);
-      sendResponse({ ok: true, skipped });
+    }
+    return { ok: true, skipped };
+  }
+
+  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    if (msg.type !== "FILL_ADDRESS") return;
+    try {
+      sendResponse(fillAddressForm(msg.data));
     } catch (e) {
       sendResponse({ ok: false, error: "入力中にエラー: " + e.message });
     }
@@ -152,6 +160,88 @@
     }, true);
   }
   armStep3OnNext();
+
+  // ============================================================
+  // Step2 画面内の「住所ブロック貼り付け」欄（v1.31.0〜）
+  // 拡張アイコンを押さなくても、お届け先入力の上に貼り付け欄を出す。
+  // 貼り付けると解析 → 特殊文字を変換 → そのままフォームに自動入力。
+  // ============================================================
+  function addStep2PastePanel() {
+    if (!isStep2()) return;
+    if (typeof parseAddress !== "function") return; // parser.js が無い時は何もしない
+    if (document.getElementById("jp-paste-panel")) return;
+
+    // 置き場所: ステップ表示（1〜6）の直後。無ければ見出しの直後
+    const anchorEl = document.querySelector(".form__breadcrumbs") ||
+      document.querySelector(".form-header--content") ||
+      Array.from(document.querySelectorAll("h1, h2")).find(h => (h.textContent || "").includes("お届け先"));
+    if (!anchorEl) return;
+
+    const box = document.createElement("div");
+    box.id = "jp-paste-panel";
+    box.style.cssText =
+      "margin:12px 16px;padding:10px 12px;border:2px solid #b71c1c;border-radius:6px;background:#fffaf9;" +
+      "font-size:13px;color:#222;";
+    box.innerHTML = `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+        <b style="color:#b71c1c;">住所ブロックを貼り付け（自動で下のフォームに入ります）</b>
+        <span>
+          <button type="button" id="jp-paste-fill" style="padding:4px 10px;border:1px solid #b71c1c;background:#b71c1c;color:#fff;border-radius:4px;cursor:pointer;font-size:12px;">もう一度入力</button>
+          <button type="button" id="jp-paste-clear" style="padding:4px 10px;border:1px solid #888;background:#f3f3f3;color:#555;border-radius:4px;cursor:pointer;font-size:12px;">クリア</button>
+        </span>
+      </div>
+      <textarea id="jp-paste-raw" placeholder="ここにeBayのお届け先を貼り付け" style="width:100%;box-sizing:border-box;height:110px;padding:6px 8px;border:1px solid #d9d4cc;border-radius:4px;font-size:13px;font-family:inherit;"></textarea>
+      <div id="jp-paste-conv" style="display:none;margin-top:6px;padding:6px 8px;border:1px solid #e0b84a;border-radius:4px;background:#fff6d8;color:#6b4e00;font-size:12px;"></div>
+      <div id="jp-paste-preview" style="margin-top:6px;font-size:12px;color:#555;line-height:1.6;"></div>
+      <div id="jp-paste-status" style="margin-top:4px;font-size:12px;"></div>`;
+    anchorEl.insertAdjacentElement("afterend", box);
+
+    const raw = box.querySelector("#jp-paste-raw");
+    const conv = box.querySelector("#jp-paste-conv");
+    const preview = box.querySelector("#jp-paste-preview");
+    const status = box.querySelector("#jp-paste-status");
+    const esc = (t) => String(t || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+    function run() {
+      const text = raw.value;
+      if (!text.trim()) { preview.textContent = ""; status.textContent = ""; conv.style.display = "none"; return; }
+      const d = parseAddress(text);
+      // 特殊文字の置き換え一覧
+      const pairs = typeof listReplacements === "function" ? listReplacements(text) : [];
+      if (pairs.length) {
+        conv.innerHTML = "⚠ <b>特殊文字を置き換えました</b>（郵便局サイトは半角英数記号のみ）<br>" +
+          pairs.map(([a, b]) => `<span style="display:inline-block;margin-right:8px;font-family:Menlo,monospace;">${esc(a)} → ${b ? esc(b) : "（削除）"}</span>`).join("");
+        conv.style.display = "block";
+      } else conv.style.display = "none";
+      // 解析結果
+      preview.innerHTML =
+        `名前: <b>${esc(d.name)}</b> ／ 国: <b>${esc(d.country)}</b> ／ 州: <b>${esc(d.state) || "—"}</b>` +
+        `${d.stateGuessed ? `（${esc(d.stateGuessed)}から推定）` : ""} ／ 郵便番号: <b>${esc(d.postal)}</b> ／ 電話: <b>${esc(d.phone)}</b>`;
+      // フォームに入力
+      const data = {
+        name: toAscii(d.name).trim(), address: toAscii(d.address).trim(), state: toAscii(d.state).trim(),
+        postal: toAscii(d.postal).trim(), country: toAscii(d.country).trim(), phone: toAscii(d.phone).trim()
+      };
+      try {
+        const res = fillAddressForm(data);
+        const skipped = res.skipped && res.skipped.length ? `（未入力: ${res.skipped.join("・")}）` : "";
+        status.style.color = res.skipped && res.skipped.length ? "#b71c1c" : "#1b6e2a";
+        status.textContent = `✓ フォームに入力しました${skipped}。内容を確認して「次へ」を押してください`;
+      } catch (e) {
+        status.style.color = "#b71c1c";
+        status.textContent = "入力中にエラー: " + e.message;
+      }
+    }
+
+    let timer = null;
+    raw.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 250); });
+    box.querySelector("#jp-paste-fill").addEventListener("click", (e) => { e.preventDefault(); run(); });
+    box.querySelector("#jp-paste-clear").addEventListener("click", (e) => {
+      e.preventDefault();
+      raw.value = ""; preview.textContent = ""; status.textContent = ""; conv.style.display = "none"; raw.focus();
+    });
+  }
+  addStep2PastePanel();
 
   // ============================================================
   // Step3 の「次へ」を押した瞬間に、内容品の総重量を計算して
@@ -729,6 +819,7 @@
   }
 
   function runAll() {
+    addStep2PastePanel();
     runStep3();
     runStep4();
     fillDefaultTotalValue();
