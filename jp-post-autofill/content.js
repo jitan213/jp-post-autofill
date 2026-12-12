@@ -420,6 +420,27 @@
     });
   }
 
+  // 「1個あたりの価格」が空なら初期値 3000 を入れる
+  // （各欄1回だけ。ユーザーが消したり書き換えた後は触らない）
+  const DEFAULT_PRICE = "3000";
+  function fillDefaultPrice() {
+    let any = false;
+    document.querySelectorAll("input").forEach(f => {
+      if (!(f.placeholder || "").includes("1個あたりの価格") && !(f.placeholder || "").includes("１個あたりの価格")) return;
+      if (f.offsetParent === null || f.disabled || f.readOnly) return;
+      if (f.dataset.jpPriceInit) return;
+      f.dataset.jpPriceInit = "1";
+      if ((f.value || "").trim() === "") {
+        // focus は動かさない（画面が勝手にスクロールしないように）
+        f.value = DEFAULT_PRICE;
+        f.dispatchEvent(new Event("input", { bubbles: true }));
+        f.dispatchEvent(new Event("change", { bubbles: true }));
+        any = true;
+      }
+    });
+    return any;
+  }
+
   function cameFromStep2() {
     try { return sessionStorage.getItem("jpAutoStep3") === "1"; } catch (_) { return false; }
   }
@@ -429,6 +450,8 @@
 
     // 品名クイックボタンは常に表示（Step2経由でなくても出す）
     addQuickNameButtons();
+    // 価格の初期値（内容品を開いた時・追加した時も反映）
+    fillDefaultPrice();
     // Step3 の「次へ」で総重量を保存する仕込みを常時セット
     armStep4OnNext();
 

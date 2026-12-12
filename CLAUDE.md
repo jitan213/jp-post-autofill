@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.21.0
+## 現在のバージョン: 1.22.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -80,6 +80,8 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   見出しは「内容品１」（全角数字）なので正規表現は [1１] で判定。
 - 発動時: 国際エアパケット自動選択 / 内容品1トグルを開く / 個数=1 /
   「危険物に関しての確認」チェックON。**「次へ」は自動で押さない**（名称・価格は手入力）。
+- 価格初期値（v1.22.0〜）: placeholder「1個あたりの価格」の欄が空なら 3000 を入れる（DEFAULT_PRICE,
+  fillDefaultPrice）。各欄1回だけ（data-jp-price-init）で、ユーザーが消した後は再入力しない。
 - 品名クイックボタン（v1.20.0〜）: 各内容品の「自分の内容品帳から選択」と「一覧から選択」の
   間に設置（QUICK_NAMES = ["camera w/o battery","camera lens","Trading card"]）。押すとその内容品の
   「名称」欄(placeholder=名称)に入る。2つのボタンの共通親をflex化して中央に挟む（addQuickNameButtons）。
