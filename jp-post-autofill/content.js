@@ -252,8 +252,11 @@
 
   // このページがStep3（内容品登録）かどうか
   function isStep3() {
+    // 発送種別を選ぶ前は「内容品登録」がまだ表示されないので、URL・フォーム・見出しでも判定
+    if (/MSM2100/i.test(location.pathname)) return true;
+    if (document.querySelector("form.naiyou-input__form")) return true;
     const t = document.body ? document.body.innerText : "";
-    return t.includes("内容品登録") || t.includes("危険物に関しての確認");
+    return t.includes("内容品登録") || t.includes("危険物に関しての確認") || t.includes("発送種別と内容品");
   }
 
   // チェックボックスを確実にONにする
@@ -310,6 +313,14 @@
   }
   function openContentToggle() {
     if (contentOneIsOpen()) return true;
+    // 実DOM（2026-12-12確認）: dl.naiyou__accordion > dt.naiyou__accordion__toggle「内容品１」
+    // 開いている時は dt に .active が付く
+    const dt = Array.from(document.querySelectorAll("dt.naiyou__accordion__toggle, .accordion__toggle"))
+      .find(e => /^内容品\s*[1１]$/.test((e.textContent || "").trim()));
+    if (dt) {
+      if (!dt.classList.contains("active")) dt.click();
+      return true;
+    }
     // 「内容品１」「内容品 1」の見出し（全角数字にも対応。内容品10 などは除外）
     const re = /^内容品\s*[1１](?![0-9０-９])/;
     const headers = Array.from(document.querySelectorAll("a, button, [role='button'], div, span, p, h2, h3, h4, dt, th"))
@@ -330,6 +341,22 @@
   // 「国際エアパケット」を選択する
   function selectAirPacket() {
     if (airPacketDone) return false;
+    // 実DOM（2026-12-12確認）: 発送種別は input[type=radio][name=result-list] ＋ label[for]。
+    // 文字ではなくアイコン（i.icon3_2-air-packet）なので、アイコンのクラス名で探す。
+    const icon = document.querySelector('i[class*="air-packet"]');
+    if (icon) {
+      const label = icon.closest("label");
+      const radio = label && label.getAttribute("for") ? document.getElementById(label.getAttribute("for")) : null;
+      const group = radio && radio.name ? Array.from(document.querySelectorAll(`input[type=radio][name="${radio.name}"]`)) : [];
+      const other = group.find(r => r.checked && r !== radio);
+      if (other) { airPacketDone = true; return false; } // 既に別の発送種別を選んでいる時は触らない
+      if (radio && radio.checked) { airPacketDone = true; return true; }
+      if (radio && radio.disabled) return false;
+      (label || icon).click();
+      if (radio && !radio.checked) { radio.checked = true; radio.dispatchEvent(new Event("change", { bubbles: true })); }
+      airPacketDone = true;
+      return true;
+    }
     // 「国際エアパケット」ラベルを含む、クリック可能な発送種別ボタンを探す
     const cands = Array.from(document.querySelectorAll("a, button, li, div, label, span, img[alt]"))
       .filter(el => {

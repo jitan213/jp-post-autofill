@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.24.0
+## 現在のバージョン: 1.25.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -78,6 +78,14 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   （従来の sessionStorage "jpAutoStep3" フラグ経由でも発動）。ページ読み込みごとに1回、約4.5秒リトライ。
   内容品1の開閉判定は placeholder="名称" の入力欄が見えているか（contentOneIsOpen）。
   見出しは「内容品１」（全角数字）なので正規表現は [1１] で判定。
+- **Step3 実DOM（2026-12-12 実機で確認、v1.25.0で対応）**:
+  - 発送種別は文字なしのアイコンボタン。`input[type=radio][name=result-list]`（hidden）＋ `label[for=radioNN]` ＞ `i.icon*`。
+    国際エアパケットは `i.icon3_2-air-packet`（radio10）。label をクリックすると選択され、内容品セクションが出現する。
+    別の種別が既に選択済み（checkedプロパティ）なら触らない。
+  - 種別を選ぶまで「内容品登録」は表示されない → isStep3() は URL(MSM2100)/form.naiyou-input__form/「発送種別と内容品」でも判定。
+  - 内容品の見出し: `dl.naiyou__accordion > dt.accordion__toggle.naiyou__accordion__toggle`「内容品１」。開くと dt に .active。
+    中身は `dd.accordion__body`。入力欄 placeholder: 名称 / 重量 / HSコード / 1個あたりの価格 / 個数。
+  - 発送方法は `input[name=result-list2]`（種別選択前は disabled）。
 - 発動時: 国際エアパケット自動選択 / 内容品1トグルを開く / 個数=1 /
   「危険物に関しての確認」チェックON。**「次へ」は自動で押さない**（名称・価格は手入力）。
 - **ウルスタ連携（v1.23.0〜）**: Step3で内容品1の「1個あたりの重量（g）」(placeholder=重量)が空なら、
@@ -150,7 +158,7 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
 
 ## 既知の未確認事項 / 次にやること（TODO）
 
-1. **実機での動作未確認**: v1.8.0 の Step3 自動処理（エアパケ選択・危険物チェック・
+1. **（v1.25.0で発送種別・内容品1の実DOMは確認済み）** v1.8.0 の Step3 自動処理（エアパケ選択・危険物チェック・
    品名ボタン表示）を実際の郵便局ページで確認できていない。
    - 特に selectAirPacket() が郵便局の発送種別ボタンの実DOMに当たるか要確認。
      現状は "国際エアパケット" というテキスト/alt を持つ要素を探してクリックしている。
