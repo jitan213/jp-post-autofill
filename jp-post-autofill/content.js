@@ -608,9 +608,30 @@
     try { sessionStorage.removeItem("jpAutoStep4Weight"); } catch (_) {}
   }
 
+  // 「内容品合計金額（円）」が空なら初期値 3000 を入れる（v1.24.0〜）
+  // 各欄1回だけ。ユーザーが消したり書き換えた後は触らない
+  const DEFAULT_TOTAL_VALUE = "3000";
+  function fillDefaultTotalValue() {
+    const t = document.body ? document.body.innerText : "";
+    if (!t.includes("内容品合計金額")) return;
+    const sel = "input[type=text], input[type=number], input[type=tel], input:not([type])";
+    let f = Array.from(document.querySelectorAll(sel))
+      .find(x => /内容品合計金額|合計金額/.test(x.placeholder || ""));
+    if (!f) f = fieldAfterText(["内容品合計金額"], sel);
+    if (!f || f.offsetParent === null || f.disabled || f.readOnly) return;
+    if (f.dataset.jpTotalInit) return;
+    f.dataset.jpTotalInit = "1";
+    if ((f.value || "").trim() === "" || (f.value || "").trim() === "0") {
+      f.value = DEFAULT_TOTAL_VALUE;
+      f.dispatchEvent(new Event("input", { bubbles: true }));
+      f.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+  }
+
   function runAll() {
     runStep3();
     runStep4();
+    fillDefaultTotalValue();
   }
 
   // 初回＋DOM変化を監視（SPA的な画面切替に対応）

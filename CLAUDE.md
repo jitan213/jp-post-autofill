@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.23.0
+## 現在のバージョン: 1.24.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -102,6 +102,9 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   計算して sessionStorage "jpAutoStep4Weight" に保存。
 - Step4 に遷移したら「総重量 (g)」欄が空なら自動で流し込む。既に値があれば触らない。
 - 実装: calcStep3TotalWeight() / armStep4OnNext() / isStep4() / runStep4()。
+- 内容品合計金額の初期値（v1.24.0〜）: 「内容品合計金額（円）」欄が空(または0)なら 3000 を入れる
+  （DEFAULT_TOTAL_VALUE, fillDefaultTotalValue。runAll から毎回呼ぶが各欄1回だけ＝data-jp-total-init）。
+- ウルスタ連携は 2026-12-12 に実機で動作確認済み（Bruno Lucas 様 201g が入った）。
 
 ### 更新まわり
 - manifest の key で拡張IDを固定（更新時に削除・再登録が不要）。
