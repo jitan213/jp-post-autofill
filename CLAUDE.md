@@ -31,7 +31,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.34.0
+## 現在のバージョン: 1.35.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -152,6 +152,10 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   総重量一致 → 無ければ最新 の順で選び、その追跡番号の注文の overseas_shipping_fee が 0/空なら入れる（同梱は1件目のみ）。
   入力済みなら変えない。反映済みの追跡番号は二重処理しない。
 - 誤って同じ商品の送り状を複数作っても、メールが来る(=印刷した)1枚の送料だけが入る。
+- 2026-12-12 ユーザー確認: **Step5/Step6(完了画面)には追跡番号は表示されない**。送り状を作成してGmailに送った時
+  （控えメール）に初めて番号が付く。→ 完了画面での紐付けは実質動かないので、照合は 宛先(名前+郵便番号)＋
+  総重量＋発送予定日（メールの「発送予定日」と Step4 の info.sendDate）で行う（v1.35.0 / urusta 側も対応）。
+- ウルスタは本体が裏で1分ごとにGmailを確認する（発送準備画面を開いていなくても。止めるには .env.local に GMAIL_POLL=0）。
 
 ### 控えメール → ウルスタ追跡番号（v1.30.0〜）
 - 送り状をゆうプリタッチで印刷すると ems-mypage@ml.post.japanpost.jp から「ご依頼主控」メールが届く。

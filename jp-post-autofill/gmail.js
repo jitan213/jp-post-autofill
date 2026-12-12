@@ -45,6 +45,7 @@
     });
     return {
       totalWeight,
+      sendDate: field(t, "発送予定日"),
       tracking,
       service: field(t, "発送種別"),
       name: field(dest, "名前"),
