@@ -31,7 +31,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.32.0
+## 現在のバージョン: 1.33.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -118,6 +118,9 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
     ① ITEM_DICT（Tea pot / Mug / Plush toy / Figure / Keychain / Video game / Book / Music box 等、英語・日本語の語で判定）
     ② 辞書に無ければ商品名から「From Japan」以降・宣伝語・ブランド(NOISE_WORDS)を除いた最後の2語。
     名称欄の下のお知らせに「選択肢に無い商品なので短い名前を付けました」と出す。
+  - v1.33.0 修正: ウルスタの応答が内容品1が開く前に返ると、fieldAfterText の「1個あたりの重量」ラベル経由で
+    非表示の重量欄を掴み、名称欄(非表示)が見つからず名称が飛ばされていた（Zach Chilton 様の Tea pot で発生）。
+    weightFieldOfContent1 は表示中の欄だけ返す（閉じていれば待つ）。名称欄は nameFieldNear で同じ内容品(dd)内から探す。
   - 品名ボタン列の右端に「✕ 名称クリア」ボタン（その内容品の名称欄を空にする）。
   - v1.28.0〜: お知らせ表示を分割。名称の結果は名称欄の下（#jp-urusta-name-note）、
     実重量の結果は重量欄の下（#jp-urusta-note）。

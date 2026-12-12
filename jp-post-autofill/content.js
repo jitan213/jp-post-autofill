@@ -700,11 +700,22 @@
   let urustaState = "idle";   // idle → loading → ready / failed / filled
   let urustaResult = null;
 
+  // 内容品1が「開いて見えている」時だけ重量欄を返す（閉じている間に入れると名称が飛ばされるため。v1.33.0）
   function weightFieldOfContent1() {
     const f = Array.from(document.querySelectorAll("input"))
       .find(x => x.offsetParent !== null && !x.disabled && !x.readOnly &&
         (x.placeholder || "").trim() === "重量");
-    return f || fieldAfterText(["1個あたりの重量", "１個あたりの重量"], "input[type=text], input[type=number], input[type=tel]");
+    if (f) return f;
+    const g = fieldAfterText(["1個あたりの重量", "１個あたりの重量"], "input[type=text], input[type=number], input[type=tel]");
+    return g && g.offsetParent !== null ? g : null;
+  }
+  // 重量欄と同じ内容品の中の「名称」欄
+  function nameFieldNear(weightField) {
+    const box = weightField && weightField.closest("dd, .accordion__body, dl");
+    const inBox = box && Array.from(box.querySelectorAll("input")).find(x => (x.placeholder || "").trim() === "名称");
+    if (inBox) return inBox;
+    return Array.from(document.querySelectorAll("input"))
+      .find(x => x.offsetParent !== null && !x.disabled && !x.readOnly && (x.placeholder || "").trim() === "名称") || null;
   }
 
   function showUrustaNote(field, text, ok, id) {
@@ -758,8 +769,7 @@
     const who = `ウルスタ（${r.buyer} 様）`;
 
     // 名称（空欄の時だけ。ウルスタの商品名から推定）→ 名称欄の下に表示
-    const nameField = Array.from(document.querySelectorAll("input"))
-      .find(x => x.offsetParent !== null && !x.disabled && !x.readOnly && (x.placeholder || "").trim() === "名称");
+    const nameField = nameFieldNear(field);
     const known = guessItemName(r.title, r.titleJp);
     const guess = known || guessShortName(r.title, r.titleJp);
     if (nameField && (nameField.value || "").trim() === "") {
