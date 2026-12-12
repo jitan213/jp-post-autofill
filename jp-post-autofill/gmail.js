@@ -31,7 +31,20 @@
       const blk = t.slice(s, s + 400);
       return { itemName: field(blk, "内容品名"), weight: field(blk, "重量") };
     })();
+    // 内容品1〜3の 重量×個数 の合計（送料の照合に使う）
+    let totalWeight = 0;
+    const starts = [];
+    const re = /[＜<]\s*内容品\s*[0-9０-９]+\s*[＞>]/g;
+    let mm;
+    while ((mm = re.exec(t))) starts.push(mm.index);
+    starts.forEach((st, i) => {
+      const blk = t.slice(st, starts[i + 1] || st + 400);
+      const w = Number(field(blk, "重量").replace(/[^0-9.]/g, "")) || 0;
+      const q = Number(field(blk, "個数").replace(/[^0-9]/g, "")) || 1;
+      totalWeight += w * q;
+    });
     return {
+      totalWeight,
       tracking,
       service: field(t, "発送種別"),
       name: field(dest, "名前"),

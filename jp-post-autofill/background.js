@@ -137,7 +137,49 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 //  - 同じ宛先の未発送注文が複数（同梱）なら全部に同じ追跡番号を入れる
 //  - 既に別の追跡番号が入っている注文は上書きしない
 // ============================================================
+// v1.34.0〜: ウルスタ側(/api/shipping/japanpost-mail)で追跡番号登録＋送料反映をまとめて行う。
+//   古いウルスタ(エンドポイント無し=404)の時だけ、従来の拡張側照合(registerUrustaTrackingLocal)を使う。
 async function registerUrustaTracking(info) {
+  for (const base of URUSTA_URLS) {
+    let res;
+    try {
+      res = await fetch(`${base}/api/shipping/japanpost-mail`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(info)
+      });
+    } catch (_) { continue; }
+    if (res.status === 404) return registerUrustaTrackingLocal(info);
+    if (res.status === 401) return { ok: false, message: "ウルスタにログインしていません" };
+    try { return await res.json(); } catch (_) { return { ok: false, message: `ウルスタAPIエラー (${res.status})` }; }
+  }
+  return { ok: false, message: "ウルスタに接続できません（起動していますか？）" };
+}
+
+// Step4 の送料をウルスタへ保留登録
+async function sendUrustaPostage(data) {
+  for (const base of URUSTA_URLS) {
+    try {
+      const res = await fetch(`${base}/api/shipping/postage-pending`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data)
+      });
+      if (res.ok) return { ok: true };
+    } catch (_) { /* 次の候補 */ }
+  }
+  return { ok: false };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || msg.type !== "URUSTA_POSTAGE") return;
+  sendUrustaPostage(msg.data || {}).then(sendResponse).catch(() => sendResponse({ ok: false }));
+  return true;
+});
+
+async function registerUrustaTrackingLocal(info) {
   const want = { name: info.name, postal: info.postal };
   let lastErr = "ウルスタに接続できません（起動していますか？）";
   for (const base of URUSTA_URLS) {

@@ -139,7 +139,12 @@
     const n = (name || "").replace(/\s+/g, " ").trim();
     const p = (postal || "").trim();
     if (!n && !p) return;
-    try { sessionStorage.setItem("jpRecipient", JSON.stringify({ name: n, postal: p })); } catch (_) {}
+    try {
+      // 送り状1枚ごとの手続きID(flowId)。同じ宛先でも作り直したら別の手続きとして扱う
+      // （誤って同じ商品の送り状を複数作った時、印刷した1枚の送料だけを使うため）
+      sessionStorage.setItem("jpFlowId", Date.now().toString(36) + Math.random().toString(36).slice(2, 8));
+      sessionStorage.setItem("jpRecipient", JSON.stringify({ name: n, postal: p }));
+    } catch (_) {}
   }
   function captureRecipientFromForm() {
     const nf = fieldAfterText(["名前会社名", "名前・会社名", "お名前"], "textarea, input[type=text]");
@@ -901,7 +906,68 @@
     }
   }
 
+  // ============================================================
+  // 送料 → ウルスタ（v1.34.0〜）
+  //   Step4 の「合計」(info.totalCost = 郵便料金+諸料金) を「内容確認」を押した時にウルスタへ保留登録。
+  //   控えメールが届いた時(=実際に印刷した時)にウルスタ側で追跡番号と照合して「海外送料」に入れる。
+  //   完了画面などに追跡番号(XX123456789JP)が出ていれば、それも同じ手続き(flowId)に紐付けて送る。
+  // ============================================================
+  function sendPostage(extra) {
+    let rec = null, flowId = null;
+    try {
+      rec = JSON.parse(sessionStorage.getItem("jpRecipient") || "null");
+      flowId = sessionStorage.getItem("jpFlowId");
+    } catch (_) {}
+    if (!flowId) return;
+    const data = Object.assign({ flowId, name: rec && rec.name, postal: rec && rec.postal }, extra);
+    try { chrome.runtime.sendMessage({ type: "URUSTA_POSTAGE", data }, () => void chrome.runtime.lastError); } catch (_) {}
+  }
+
+  function readStep4Postage() {
+    const cost = document.getElementById("info_totalCost") || document.querySelector('input[name="info.totalCost"]');
+    if (!cost) return null;
+    const w = document.getElementById("info_totalWeight") || document.querySelector('input[name="info.totalWeight"]');
+    const d = document.getElementById("info_sendDate") || document.querySelector('select[name="info.sendDate"]');
+    const c = Number(String(cost.value || "").replace(/[^0-9]/g, ""));
+    if (!c) return null;
+    return {
+      cost: c,
+      weight: Number(String((w && w.value) || "").replace(/[^0-9]/g, "")) || undefined,
+      sendDate: d ? d.value : undefined
+    };
+  }
+
+  let postageArmed = false;
+  function armPostageOnConfirm() {
+    if (postageArmed) return;
+    postageArmed = true;
+    document.addEventListener("click", (e) => {
+      const el = e.target && e.target.closest && e.target.closest("a, button, input[type=button], input[type=submit]");
+      if (!el) return;
+      const txt = (el.value || el.textContent || "").replace(/\s/g, "");
+      if (txt !== "内容確認" && txt !== "次へ") return;
+      const p = readStep4Postage();
+      if (p) sendPostage(p);
+    }, true);
+  }
+
+  let trackingSent = false;
+  function sendTrackingIfShown() {
+    if (trackingSent) return;
+    if (document.getElementById("info_totalCost")) return; // Step4 では出ない
+    let flowId = null;
+    try { flowId = sessionStorage.getItem("jpFlowId"); } catch (_) {}
+    if (!flowId) return;
+    const t = (document.body && document.body.innerText) || "";
+    const found = Array.from(new Set(t.match(/\b[A-Z]{2}\d{9}JP\b/g) || []));
+    if (found.length !== 1) return; // 履歴一覧など複数出ている画面では紐付けない
+    trackingSent = true;
+    sendPostage({ tracking: found[0] });
+  }
+
   function runAll() {
+    armPostageOnConfirm();
+    sendTrackingIfShown();
     addStep2PastePanel();
     runStep3();
     runStep4();

@@ -31,7 +31,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.33.0
+## 現在のバージョン: 1.34.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -140,12 +140,27 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   （DEFAULT_TOTAL_VALUE, fillDefaultTotalValue。runAll から毎回呼ぶが各欄1回だけ＝data-jp-total-init）。
 - ウルスタ連携は 2026-12-12 に実機で動作確認済み（Bruno Lucas 様 201g が入った）。
 
+### 送料 → ウルスタ「海外送料」（v1.34.0〜）
+- Step4 実DOM: 総重量 `#info_totalWeight`、郵便料金 `#info_cost`、諸料金 `#info_insure`、合計 `#info_totalCost`（readonly）、
+  発送予定日 `select#info_sendDate`、次へボタンは input[value=内容確認]。
+- 送り状1枚ごとに flowId（sessionStorage "jpFlowId"。saveRecipient＝貼り付け入力/Step2「次へ」のたびに新規発行）。
+- Step4 で「内容確認」クリック時に {flowId, name, postal, cost=合計, weight, sendDate} を background "URUSTA_POSTAGE" →
+  ウルスタ POST /api/shipping/postage-pending（data/postage-pending.json に保留、flowId で upsert）。
+- 以降の画面に追跡番号(XX#########JP)が1種類だけ表示されたら {flowId, tracking} を送って紐付け（履歴など複数なら送らない）。
+- 控えメール処理時（ウルスタのIMAP自動取込 / 拡張gmail.js → POST /api/shipping/japanpost-mail のどちらも
+  lib/japanpost-mail.ts の同じロジック）: 追跡番号を登録後、保留送料を ①追跡番号一致 ②同じ宛先・未使用・14日以内で
+  総重量一致 → 無ければ最新 の順で選び、その追跡番号の注文の overseas_shipping_fee が 0/空なら入れる（同梱は1件目のみ）。
+  入力済みなら変えない。反映済みの追跡番号は二重処理しない。
+- 誤って同じ商品の送り状を複数作っても、メールが来る(=印刷した)1枚の送料だけが入る。
+
 ### 控えメール → ウルスタ追跡番号（v1.30.0〜）
 - 送り状をゆうプリタッチで印刷すると ems-mypage@ml.post.japanpost.jp から「ご依頼主控」メールが届く。
 - `gmail.js`（content script, https://mail.google.com/*）: 開いたメール本文(div.a3s)に「印刷用番号」があり、
   送信者 span[email=ems-mypage@…] または本文の決まり文句で日本郵便と判定したら、
   印刷用番号(=追跡番号, 例 LX339134148JP)・発送種別・＜お届け先＞の名前/郵便番号/国名・内容品1を抽出。
-- background "URUSTA_TRACKING": /api/orders を取得 → 同じ追跡番号が既にあれば「登録済み」→
+- v1.34.0〜: background "URUSTA_TRACKING" はウルスタの POST /api/shipping/japanpost-mail に丸投げ（送料反映も含む）。
+  404（古いウルスタ）の時だけ下記の拡張側照合(registerUrustaTrackingLocal)を使う。
+- （旧）background "URUSTA_TRACKING": /api/orders を取得 → 同じ追跡番号が既にあれば「登録済み」→
   未発送注文を実重量と同じスコアで照合 → 最高点の注文すべて（同梱）に PATCH /api/orders/:id
   {tracking_number, shipping_service(空の時のみ)}。別の追跡番号が入っている注文は上書きしない。
 - 結果はメール本文の上にバナー表示（緑=登録 / 黄=見つからない・未ログイン等）。
