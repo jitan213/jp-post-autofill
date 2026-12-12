@@ -31,7 +31,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.31.0
+## 現在のバージョン: 1.32.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -114,6 +114,10 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
     カメラ本体(camera/body/rangefinder/カメラ等。「for ○○ camera」は除外)→"camera w/o battery"、
     レンズ(lens/Nikkor/Takumar/レンズ/「50mm f1.8」形式等)→"camera lens"。判定不能(ポケモングッズ等)は空のまま。
     background は実重量が無くても一致した注文の title を返す（weight は空文字）。
+  - v1.32.0〜: 上の3分類に当てはまらない商品は guessShortName で短い英語名を付ける。
+    ① ITEM_DICT（Tea pot / Mug / Plush toy / Figure / Keychain / Video game / Book / Music box 等、英語・日本語の語で判定）
+    ② 辞書に無ければ商品名から「From Japan」以降・宣伝語・ブランド(NOISE_WORDS)を除いた最後の2語。
+    名称欄の下のお知らせに「選択肢に無い商品なので短い名前を付けました」と出す。
   - 品名ボタン列の右端に「✕ 名称クリア」ボタン（その内容品の名称欄を空にする）。
   - v1.28.0〜: お知らせ表示を分割。名称の結果は名称欄の下（#jp-urusta-name-note）、
     実重量の結果は重量欄の下（#jp-urusta-note）。

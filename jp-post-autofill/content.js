@@ -506,6 +506,77 @@
     return "";
   }
 
+  // 既存の選択肢（カード/カメラ/レンズ）に当てはまらない商品の短い名称（v1.32.0〜）
+  //   例: "Pokemon Cafe Limited Polteageist Tea Pot From Japan NEW Pocket" → "Tea pot"
+  //   ① よくある品物の辞書（英語・日本語）で探す → ② 無ければ商品名から宣伝語・ブランド等を除いた最後の2語
+  const ITEM_DICT = [
+    [/\btea\s?pots?\b|ティーポット|急須/i, "Tea pot"],
+    [/\bmusic\s?box(es)?\b|オルゴール/i, "Music box"],
+    [/\bornaments?\b|置物/i, "Ornament"],
+    [/\btea\s?cups?\b|湯呑|ティーカップ/i, "Tea cup"],
+    [/\bmugs?\b|マグ/i, "Mug"],
+    [/\btumblers?\b|タンブラー/i, "Tumbler"],
+    [/\bbento\b|\blunch\s?box\b|弁当箱/i, "Lunch box"],
+    [/\bchopsticks?\b|箸/i, "Chopsticks"],
+    [/\bplates?\b|\bdish(es)?\b|皿/i, "Plate"],
+    [/\bbowls?\b|茶碗|丼/i, "Bowl"],
+    [/\bcups?\b|カップ/i, "Cup"],
+    [/\bglass(es)?\b|グラス/i, "Glass"],
+    [/\bbottles?\b|ボトル/i, "Bottle"],
+    [/\bplush(ie)?\b|\bstuffed\b|ぬいぐるみ/i, "Plush toy"],
+    [/\bfigur(e|es|ine)\b|フィギュア/i, "Figure"],
+    [/\bacrylic\s?stands?\b|アクスタ|アクリルスタンド/i, "Acrylic stand"],
+    [/\bkey\s?(chain|ring|holder)s?\b|キーホルダー|キーチェーン/i, "Keychain"],
+    [/\b(pin|can)\s?badges?\b|\bbadges?\b|缶バッジ/i, "Pin badge"],
+    [/\bstickers?\b|ステッカー|シール/i, "Sticker"],
+    [/\bposters?\b|ポスター/i, "Poster"],
+    [/\btowels?\b|タオル/i, "Towel"],
+    [/\bt-?shirts?\b|\btee\b|Tシャツ/i, "T-shirt"],
+    [/\bhoodies?\b|パーカー/i, "Hoodie"],
+    [/\b(cap|hat)s?\b|帽子|キャップ/i, "Cap"],
+    [/\bpouch(es)?\b|ポーチ/i, "Pouch"],
+    [/\bwallets?\b|財布/i, "Wallet"],
+    [/\b(tote\s?)?bags?\b|バッグ|トート/i, "Bag"],
+    [/\bwatch(es)?\b|腕時計/i, "Watch"],
+    [/\bclocks?\b|時計/i, "Clock"],
+    [/\bbinoculars?\b|双眼鏡/i, "Binoculars w/o battery"],
+    [/\btripods?\b|三脚/i, "Tripod"],
+    [/\b(lens\s?)?filters?\b|フィルター/i, "Camera filter"],
+    [/\bstraps?\b|ストラップ/i, "Strap"],
+    [/\bconsoles?\b|本体/i, "Game console w/o battery"],
+    [/\b(game|cartridge|nintendo|switch|playstation|ps[1-5]|famicom|gameboy)\b|ゲーム|ソフト/i, "Video game"],
+    [/\bmanga\b|\bbooks?\b|\bart\s?book\b|漫画|本|画集/i, "Book"],
+    [/\bblu-?ray\b|\bdvd\b/i, "DVD"],
+    [/\bvinyl\b|\brecords?\b|\blp\b|レコード/i, "Vinyl record"],
+    [/\bcd\b/i, "Music CD"],
+    [/\b(model\s?kit|gunpla|plastic\s?model)\b|プラモ/i, "Plastic model kit"],
+    [/\bdolls?\b|人形/i, "Doll"],
+    [/\bpuzzles?\b|パズル/i, "Puzzle"],
+    [/\bpens?\b|ペン/i, "Pen"],
+    [/\bnotebooks?\b|ノート/i, "Notebook"],
+    [/\blamps?\b|ライト/i, "Lamp"],
+    [/\bcases?\b|ケース/i, "Case"],
+    [/\btoys?\b|おもちゃ/i, "Toy"]
+  ];
+  const NOISE_WORDS = new Set((
+    "new used rare vintage limited edition official authentic genuine japan japanese from in with and the a an of for " +
+    "set lot item items free shipping ship fast nm mint near good very excellent exc tested working work works boxed box " +
+    "pokemon pokémon center cafe nintendo sanrio disney ghibli bandai takara tomy sega sony nikon canon " +
+    "only exclusive original sealed brand x"
+  ).split(/\s+/));
+  function guessShortName(title, titleJp) {
+    const t = ((title || "") + " " + (titleJp || "")).normalize("NFKC");
+    for (const [re, name] of ITEM_DICT) if (re.test(t)) return name;
+    // 辞書に無い: 宣伝語・ブランド・数字を除いた英単語のうち最後の2語
+    const words = (title || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/\bfrom\s+japan\b.*$/i, "")              // "From Japan" 以降は宣伝文句が多い
+      .split(/[^A-Za-z-]+/)
+      .filter(w => w.length >= 3 && !NOISE_WORDS.has(w.toLowerCase()));
+    if (!words.length) return "";
+    const pick = words.slice(-2).join(" ").toLowerCase();
+    return pick.charAt(0).toUpperCase() + pick.slice(1);
+  }
+
   const norm = (t) => (t || "").replace(/\s+/g, "");
   function textOf(el) {
     if (el.tagName === "INPUT") return norm(el.value);
@@ -689,13 +760,15 @@
     // 名称（空欄の時だけ。ウルスタの商品名から推定）→ 名称欄の下に表示
     const nameField = Array.from(document.querySelectorAll("input"))
       .find(x => x.offsetParent !== null && !x.disabled && !x.readOnly && (x.placeholder || "").trim() === "名称");
-    const guess = guessItemName(r.title, r.titleJp);
+    const known = guessItemName(r.title, r.titleJp);
+    const guess = known || guessShortName(r.title, r.titleJp);
     if (nameField && (nameField.value || "").trim() === "") {
       if (guess) {
         nameField.value = guess;
         nameField.dispatchEvent(new Event("input", { bubbles: true }));
         nameField.dispatchEvent(new Event("change", { bubbles: true }));
-        showUrustaNote(nameField, `${who}の商品名から名称「${guess}」を入れました`, true, "jp-urusta-name-note");
+        const how = known ? "" : "（選択肢に無い商品なので短い名前を付けました。必要なら直してください）";
+        showUrustaNote(nameField, `${who}の商品名から名称「${guess}」を入れました${how}`, true, "jp-urusta-name-note");
       } else {
         showUrustaNote(nameField, `${who}: 商品名から名称を判定できませんでした`, false, "jp-urusta-name-note");
       }
