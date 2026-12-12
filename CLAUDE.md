@@ -18,7 +18,8 @@ Fold6 では Lemur Browser で拡張を使う。
   - `manifest.json` … MV3。**key を含む**（拡張ID固定用。消さないこと）
   - `content.js`   … 郵便局サイトに注入。Step2住所入力＆Step3自動処理の本体
   - `popup.html` / `popup.js` … ポップアップUI。住所貼り付け解析＆更新確認
-  - `background.js` … 更新バッジ（サーバーのversion.jsonを定期確認）
+  - `background.js` … 更新バッジ（サーバーのversion.jsonを定期確認）＋ウルスタ連携（実重量取得・追跡番号登録）
+  - `gmail.js` … Gmail上で日本郵便の控えメールを読み、ウルスタへ追跡番号を登録（v1.30.0〜）
 - `jp-post-server/` … Fold6配布用のミニ配信サーバー（依存ゼロ, port 3999）
   - `server.js` … `/` で配布ページHTML, `/version.json`, `/jp-post-autofill.zip`
   - `version.json` / `jp-post-autofill.zip` … 配信物
@@ -28,7 +29,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.29.0
+## 現在のバージョン: 1.30.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -124,6 +125,18 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
 - 内容品合計金額の初期値（v1.24.0〜）: 「内容品合計金額（円）」欄が空(または0)なら 3000 を入れる
   （DEFAULT_TOTAL_VALUE, fillDefaultTotalValue。runAll から毎回呼ぶが各欄1回だけ＝data-jp-total-init）。
 - ウルスタ連携は 2026-12-12 に実機で動作確認済み（Bruno Lucas 様 201g が入った）。
+
+### 控えメール → ウルスタ追跡番号（v1.30.0〜）
+- 送り状をゆうプリタッチで印刷すると ems-mypage@ml.post.japanpost.jp から「ご依頼主控」メールが届く。
+- `gmail.js`（content script, https://mail.google.com/*）: 開いたメール本文(div.a3s)に「印刷用番号」があり、
+  送信者 span[email=ems-mypage@…] または本文の決まり文句で日本郵便と判定したら、
+  印刷用番号(=追跡番号, 例 LX339134148JP)・発送種別・＜お届け先＞の名前/郵便番号/国名・内容品1を抽出。
+- background "URUSTA_TRACKING": /api/orders を取得 → 同じ追跡番号が既にあれば「登録済み」→
+  未発送注文を実重量と同じスコアで照合 → 最高点の注文すべて（同梱）に PATCH /api/orders/:id
+  {tracking_number, shipping_service(空の時のみ)}。別の追跡番号が入っている注文は上書きしない。
+- 結果はメール本文の上にバナー表示（緑=登録 / 黄=見つからない・未ログイン等）。
+- ウルスタ側（jitan213/urusta, commit eb1f154）: 発送準備の未発送カードでも DB の追跡番号/発送サービスを
+  入力欄の初期値として表示するよう ShippingManager.tsx を修正（defaultInput）。
 
 ### 更新まわり
 - manifest の key で拡張IDを固定（更新時に削除・再登録が不要）。

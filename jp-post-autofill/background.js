@@ -128,3 +128,70 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     .catch(e => sendResponse({ ok: false, error: String(e && e.message || e) }));
   return true; // 非同期で返す
 });
+
+
+// ============================================================
+// 控えメール → ウルスタの追跡番号（v1.30.0〜）
+// gmail.js から { tracking, name, postal, service } を受け取り、
+// 一致する未発送注文の tracking_number を PATCH /api/orders/:id で保存する。
+//  - 同じ宛先の未発送注文が複数（同梱）なら全部に同じ追跡番号を入れる
+//  - 既に別の追跡番号が入っている注文は上書きしない
+// ============================================================
+async function registerUrustaTracking(info) {
+  const want = { name: info.name, postal: info.postal };
+  let lastErr = "ウルスタに接続できません（起動していますか？）";
+  for (const base of URUSTA_URLS) {
+    let res;
+    try {
+      res = await fetch(`${base}/api/orders?status=all`, { credentials: "include", cache: "no-store" });
+    } catch (_) { continue; }
+    if (res.status === 401) { lastErr = "ウルスタにログインしていません"; continue; }
+    if (!res.ok) { lastErr = `ウルスタAPIエラー (${res.status})`; continue; }
+    const data = await res.json();
+    const all = data.items || [];
+    const tn = info.tracking.toUpperCase();
+
+    // 既に同じ追跡番号が入っている注文があれば登録済み
+    const already = all.filter(o => (o.tracking_number || "").replace(/\s/g, "").toUpperCase() === tn);
+    if (already.length) {
+      return { ok: true, message: `追跡番号 ${tn} は登録済みです（${already.map(o => o.buyer_name).join("、")} 様）` };
+    }
+
+    const cands = all.filter(o => !o.shipped && !o.cancelled).map(o => ({ o, s: scoreOrder(o, want) }));
+    let hits = cands.filter(x => x.s >= 3);
+    if (!hits.length) hits = cands.filter(x => normKey(x.o.buyer_name) && normKey(x.o.buyer_name) === normKey(want.name));
+    if (!hits.length) {
+      return { ok: false, message: `${info.name} 様（${info.postal}）の未発送注文が見つかりません。追跡番号 ${tn} は手動で入れてください` };
+    }
+    const top = Math.max(...hits.map(x => x.s));
+    const targets = hits.filter(x => x.s === top).map(x => x.o);
+    const done = [], skipped = [];
+    for (const o of targets) {
+      if (o.tracking_number && o.tracking_number.trim()) { skipped.push(o); continue; }
+      const body = { tracking_number: tn };
+      if (!o.shipping_service && info.service) body.shipping_service = info.service;
+      const r = await fetch(`${base}/api/orders/${encodeURIComponent(o.id)}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      if (r.ok) done.push(o); else skipped.push(o);
+    }
+    if (!done.length) {
+      return { ok: false, message: `${info.name} 様の注文には既に別の追跡番号（${skipped.map(o => o.tracking_number).join("、")}）が入っているため変更しませんでした` };
+    }
+    const titles = done.map(o => (o.title || "").slice(0, 40)).join(" / ");
+    const multi = done.length > 1 ? `（同じ宛先の${done.length}件すべてに登録）` : "";
+    return { ok: true, message: `追跡番号 ${tn} を ${info.name} 様の注文に登録しました${multi}：${titles}` };
+  }
+  return { ok: false, message: lastErr };
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (!msg || msg.type !== "URUSTA_TRACKING") return;
+  registerUrustaTracking(msg.data || {})
+    .then(sendResponse)
+    .catch(e => sendResponse({ ok: false, message: String(e && e.message || e) }));
+  return true;
+});
