@@ -116,6 +116,54 @@ const AU_POSTCODE_RANGES = [
   [5000,5999,"SA"],[6000,6999,"WA"],[7000,7999,"TAS"]
 ];
 
+// ブラジル: 州略称（UF）
+const BR_STATES = new Set([
+  "AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR",
+  "PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"
+]);
+// ブラジル: CEP（先頭5桁）レンジ → 州略称
+const BR_CEP_RANGES = [
+  [1000,19999,"SP"],[20000,28999,"RJ"],[29000,29999,"ES"],[30000,39999,"MG"],
+  [40000,48999,"BA"],[49000,49999,"SE"],[50000,56999,"PE"],[57000,57999,"AL"],
+  [58000,58999,"PB"],[59000,59999,"RN"],[60000,63999,"CE"],[64000,64999,"PI"],
+  [65000,65999,"MA"],[66000,68899,"PA"],[68900,68999,"AP"],[69000,69299,"AM"],
+  [69300,69399,"RR"],[69400,69899,"AM"],[69900,69999,"AC"],[70000,72799,"DF"],
+  [72800,72999,"GO"],[73000,73699,"DF"],[73700,76799,"GO"],[76800,76999,"RO"],
+  [77000,77999,"TO"],[78000,78899,"MT"],[79000,79999,"MS"],[80000,87999,"PR"],
+  [88000,89999,"SC"],[90000,99999,"RS"]
+];
+
+// メキシコ: CP先頭2桁 → 州名
+const MX_CP_RANGES = [
+  [0,16,"Ciudad de Mexico"],[20,20,"Aguascalientes"],[21,22,"Baja California"],
+  [23,23,"Baja California Sur"],[24,24,"Campeche"],[25,27,"Coahuila"],[28,28,"Colima"],
+  [29,30,"Chiapas"],[31,33,"Chihuahua"],[34,35,"Durango"],[36,38,"Guanajuato"],
+  [39,41,"Guerrero"],[42,43,"Hidalgo"],[44,49,"Jalisco"],[50,57,"Estado de Mexico"],
+  [58,61,"Michoacan"],[62,62,"Morelos"],[63,63,"Nayarit"],[64,67,"Nuevo Leon"],
+  [68,71,"Oaxaca"],[72,75,"Puebla"],[76,76,"Queretaro"],[77,77,"Quintana Roo"],
+  [78,79,"San Luis Potosi"],[80,82,"Sinaloa"],[83,85,"Sonora"],[86,86,"Tabasco"],
+  [87,89,"Tamaulipas"],[90,90,"Tlaxcala"],[91,96,"Veracruz"],[97,97,"Yucatan"],
+  [98,99,"Zacatecas"]
+];
+
+// スペイン: 郵便番号先頭2桁 → 県名
+const ES_PROV = {
+  "01":"Alava","02":"Albacete","03":"Alicante","04":"Almeria","05":"Avila","06":"Badajoz",
+  "07":"Baleares","08":"Barcelona","09":"Burgos","10":"Caceres","11":"Cadiz","12":"Castellon",
+  "13":"Ciudad Real","14":"Cordoba","15":"A Coruna","16":"Cuenca","17":"Girona","18":"Granada",
+  "19":"Guadalajara","20":"Gipuzkoa","21":"Huelva","22":"Huesca","23":"Jaen","24":"Leon",
+  "25":"Lleida","26":"La Rioja","27":"Lugo","28":"Madrid","29":"Malaga","30":"Murcia",
+  "31":"Navarra","32":"Ourense","33":"Asturias","34":"Palencia","35":"Las Palmas","36":"Pontevedra",
+  "37":"Salamanca","38":"Santa Cruz de Tenerife","39":"Cantabria","40":"Segovia","41":"Sevilla",
+  "42":"Soria","43":"Tarragona","44":"Teruel","45":"Toledo","46":"Valencia","47":"Valladolid",
+  "48":"Bizkaia","49":"Zamora","50":"Zaragoza","51":"Ceuta","52":"Melilla"
+};
+
+function lookupRange(n, ranges) {
+  for (const [s, e, v] of ranges) if (n >= s && n <= e) return v;
+  return "";
+}
+
 // ---- 郵便番号 → 州名の推定（住所に州が無い場合の補完） ----
 function predictStateFromPostal(country, postal) {
   if (!postal || !country) return "";
@@ -148,6 +196,21 @@ function predictStateFromPostal(country, postal) {
       if (prefix >= s && prefix <= e) return st;
     }
     return "";
+  }
+
+  if (c.includes("BRAZIL")) {
+    const m = p.match(/^(\d{5})/);
+    return m ? lookupRange(parseInt(m[1], 10), BR_CEP_RANGES) : "";
+  }
+
+  if (c.includes("MEXICO")) {
+    const m = p.match(/^(\d{5})$/);
+    return m ? lookupRange(parseInt(p.slice(0, 2), 10), MX_CP_RANGES) : "";
+  }
+
+  if (c.includes("SPAIN")) {
+    const m = p.match(/^(\d{5})$/);
+    return m ? (ES_PROV[p.slice(0, 2)] || "") : "";
   }
 
   if (c.includes("AUSTRALIA")) {
@@ -188,8 +251,46 @@ function isPhoneLine(line) {
   return digits >= 7 && /^[+＋]?[\d\s\-().]+$/.test(line.trim());
 }
 
+// ---- 特殊文字 → 半角英数記号に変換（郵便局サイトは ú ß 等を受け付けない） ----
+const SPECIAL_MAP = {
+  "ß": "ss", "ẞ": "SS", "Æ": "AE", "æ": "ae", "Œ": "OE", "œ": "oe",
+  "Ø": "O", "ø": "o", "Ł": "L", "ł": "l", "Đ": "D", "đ": "d", "Ð": "D", "ð": "d",
+  "Þ": "TH", "þ": "th", "ı": "i", "Ħ": "H", "ħ": "h",
+  "‘": "'", "’": "'", "‚": ",", "“": '"', "”": '"', "„": '"', "´": "'", "`": "'",
+  "–": "-", "—": "-", "‐": "-", "‑": "-", "−": "-", "…": "...",
+  "º": "o", "ª": "a", "°": "o", "№": "No", "\u00A0": " "
+};
+function toAscii(str) {
+  if (!str) return "";
+  let s = str.normalize("NFKC"); // 全角英数→半角 など
+  s = s.replace(/[^\x00-\x7F]/g, ch => SPECIAL_MAP[ch] ?? ch);
+  s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); // ú→u, ç→c, ã→a
+  s = s.replace(/[^\x00-\x7F]/g, ch => SPECIAL_MAP[ch] ?? ch);
+  s = s.replace(/[^\x00-\x7F]/g, ""); // それでも残った非ASCIIは削除
+  return s.replace(/[ \t]{2,}/g, " ");
+}
+
+// 置き換えた文字の一覧を作る（例: [["ú","u"],["ß","ss"]]）
+function listReplacements(str) {
+  const seen = new Map();
+  for (const ch of (str || "")) {
+    if (/[\x00-\x7F]/.test(ch) || seen.has(ch) || /\s/.test(ch)) continue;
+    seen.set(ch, toAscii(ch));
+  }
+  return [...seen.entries()];
+}
+function showConvNote(pairs) {
+  const el = $("convNote");
+  if (!pairs.length) { el.style.display = "none"; el.innerHTML = ""; return; }
+  const esc = (t) => t.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  el.innerHTML = "⚠ <b>特殊文字を置き換えました</b>（郵便局サイトは半角英数記号のみ）<br>" +
+    pairs.map(([a, b]) => `<span class="pair">${esc(a)} → ${b ? esc(b) : "（削除）"}</span>`).join("");
+  el.style.display = "block";
+}
+
 // ---- メイン解析 ----
 function parseAddress(text) {
+  text = toAscii(text);
   const out = { name: "", address: "", state: "", postal: "", country: "", phone: "" };
   let lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   if (lines.length === 0) return out;
@@ -238,7 +339,8 @@ function parseAddress(text) {
   const stateSets =
     out.country.includes("UNITED STATES") ? US_STATES :
     out.country.includes("CANADA") ? CA_PROVINCES :
-    out.country.includes("AUSTRALIA") ? AU_STATES : null;
+    out.country.includes("AUSTRALIA") ? AU_STATES :
+    out.country.includes("BRAZIL") ? BR_STATES : null;
   if (stateSets) {
     for (let i = lines.length - 1; i >= 0 && !out.state; i--) {
       const tokens = lines[i].split(/[\s,]+/);
@@ -247,7 +349,7 @@ function parseAddress(text) {
         if (stateSets.has(tok)) {
           out.state = tok;
           tokens.splice(t, 1);
-          lines[i] = tokens.join(" ").replace(/\s{2,}/g, " ").replace(/[,、]\s*$/, "").trim();
+          lines[i] = tokens.join(" ").replace(/\s{2,}/g, " ").replace(/[\s,、\/-]+$/, "").trim();
           break;
         }
       }
@@ -258,6 +360,20 @@ function parseAddress(text) {
   // （フランスは県、カナダは郵便番号先頭文字、米国はZIP、豪州はpostcodeから）
   if (!out.state) {
     out.state = predictStateFromPostal(out.country, out.postal);
+    if (out.state) out.stateGuessed = "郵便番号";
+  }
+
+  // それでも空なら、住所の行末「, XX」「- XX」（2〜3文字の大文字略称）を州名とみなす
+  if (!out.state) {
+    for (let i = lines.length - 1; i >= 1; i--) {
+      const m = lines[i].match(/^(.*\S)\s*[,\-\/]\s*([A-Z]{2,3})$/);
+      if (m) {
+        out.state = m[2];
+        out.stateGuessed = "住所";
+        lines[i] = m[1].trim();
+        break;
+      }
+    }
   }
 
   // 5) 残り全部が住所
@@ -274,7 +390,14 @@ $("raw").addEventListener("input", () => {
   $("postal").value = parsed.postal;
   $("country").value = parsed.country;
   $("phone").value = parsed.phone;
-  setStatus("", "");
+  showConvNote(listReplacements($("raw").value));
+  if (parsed.stateGuessed) {
+    setStatus(`州名が無かったので${parsed.stateGuessed}から推定しました: ${parsed.state}（念のため確認してください）`, "ok");
+  } else if (!parsed.state && parsed.country) {
+    setStatus("州名は住所から見つかりませんでした（不要な国なら空欄のままでOK）", "");
+  } else {
+    setStatus("", "");
+  }
 });
 
 function setStatus(msg, cls) {
@@ -285,13 +408,22 @@ function setStatus(msg, cls) {
 
 // ---- フォームに入力 ----
 $("fill").addEventListener("click", async () => {
+  // 手で直した欄に特殊文字があればそれも置き換えて表示
+  const editedPairs = listReplacements(
+    ["name", "addr", "state", "postal", "country", "phone"].map(id => $(id).value).join("")
+  );
+  if (editedPairs.length) {
+    const prev = listReplacements($("raw").value);
+    const merged = new Map([...prev, ...editedPairs]);
+    showConvNote([...merged.entries()]);
+  }
   const data = {
-    name: $("name").value.trim(),
-    address: $("addr").value.trim(),
-    state: $("state").value.trim(),
-    postal: $("postal").value.trim(),
-    country: $("country").value.trim(),
-    phone: $("phone").value.trim()
+    name: toAscii($("name").value).trim(),
+    address: toAscii($("addr").value).trim(),
+    state: toAscii($("state").value).trim(),
+    postal: toAscii($("postal").value).trim(),
+    country: toAscii($("country").value).trim(),
+    phone: toAscii($("phone").value).trim()
   };
   if (!data.name && !data.address) {
     setStatus("先に住所を貼り付けてください", "err");

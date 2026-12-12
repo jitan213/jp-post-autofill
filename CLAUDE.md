@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.12.0
+## 現在のバージョン: 1.19.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -64,6 +64,14 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   - カナダ: 郵便番号先頭アルファベット → 州略称（CA_POSTAL_TO_PROV）
   - 豪州: postcode → 州略称（AU_POSTCODE_RANGES）
   - 実装: popup.js の predictStateFromPostal()。住所抽出で state が空だった時だけ動く。
+- **州名推定の拡張 (v1.19.0〜)**: ブラジルはUF略称(SP等)を住所から抽出、無ければCEPレンジ(BR_CEP_RANGES)で推定。
+  メキシコ: CP先頭2桁→州名(MX_CP_RANGES)。スペイン: 先頭2桁→県名(ES_PROV)。
+  それでも空なら住所行末の「, XX」「- XX」(大文字2〜3字)を州名とみなす。推定時はステータスに表示。
+- **特殊文字の自動変換 (v1.17.0〜)**: 郵便局サイトは半角英数記号のみ受付のため、toAscii() で
+  ú→u, ß→ss, ø→o, 全角→半角, 曲がり引用符→' 等に変換（貼り付け時とフォーム入力直前）。
+  置き換えた文字は popup の #convNote（黄色枠）に「ú → u」の形で一覧表示（v1.18.0〜）。
+- **GitHub常時更新ルール**: 変更を入れたら毎回 version を上げ、zip/version.json を再生成し、
+  push と gh release create まで行う（ユーザー要望 2026-12-12）。
 
 ### Step3「発送種別と内容品」
 - **Step2で「次へ」を押して遷移してきた時だけ**自動入力が発動

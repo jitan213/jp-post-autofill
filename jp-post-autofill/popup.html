@@ -83,6 +83,9 @@
   }
   #status.ok { color: #1b6e2a; }
   #status.err { color: var(--red); }
+  #convNote { display: none; margin-top: 8px; padding: 7px 9px; border: 1px solid #e0b84a; border-radius: 4px; background: #fff6d8; color: #6b4e00; font-size: 12px; line-height: 1.6; }
+  #convNote b { font-weight: 700; }
+  #convNote .pair { display: inline-block; margin-right: 8px; font-family: Menlo, Consolas, monospace; }
   .hint { font-size: 11px; color: #8a8378; margin-top: 4px; line-height: 1.5; }
 </style>
 </head>
@@ -92,6 +95,7 @@
   <label for="raw">住所ブロックを貼り付け（eBayのお届け先をそのままコピー）</label>
   <textarea id="raw" placeholder="ここにeBayのお届け先を貼り付け"></textarea>
   <p class="hint">貼り付けると下の欄に自動で振り分けます。間違いがあればここで直してから「フォームに入力」を押してください。</p>
+  <div id="convNote"></div>
 
   <label for="name">名前・会社名</label>
   <input id="name">
