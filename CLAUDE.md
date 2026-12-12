@@ -28,7 +28,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.19.0
+## 現在のバージョン: 1.20.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -78,8 +78,10 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   （sessionStorage "jpAutoStep3" フラグで受け渡し。content.js の cameFromStep2）。
 - 発動時: 国際エアパケット自動選択 / 内容品1トグルを開く / 個数=1 /
   「危険物に関しての確認」チェックON。**「次へ」は自動で押さない**（名称・価格は手入力）。
-- 名称欄の上に品名クイックボタン（QUICK_NAMES = ["camera w/o battery","Trading card"]）。
-  これは Step2 経由でなくても内容品欄が見えていれば常に表示。
+- 品名クイックボタン（v1.20.0〜）: 各内容品の「自分の内容品帳から選択」と「一覧から選択」の
+  間に設置（QUICK_NAMES = ["camera w/o battery","camera lens","Trading card"]）。押すとその内容品の
+  「名称」欄(placeholder=名称)に入る。2つのボタンの共通親をflex化して中央に挟む（addQuickNameButtons）。
+  Step2 経由でなくても内容品欄が見えていれば常に表示。
 
 ### Step4「発送関連情報入力」(v1.9.0〜)
 - Step3 で「次へ」を押した瞬間に、表示中の内容品の Σ(1個あたりの重量 × 個数) を

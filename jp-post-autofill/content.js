@@ -333,35 +333,89 @@
 
   // 発送種別を選ぶ段階かどうかは①方式では使わないため判定省略
 
-  // よく使う品名のクイックボタンを名称欄の近くに置く
-  const QUICK_NAMES = ["camera w/o battery", "Trading card"];
-  function addQuickNameButtons() {
-    if (document.getElementById("jp-quick-names")) return; // 二重設置防止
-    const nameField = fieldAfterText(["名称"], "input[type=text]");
-    if (!nameField || nameField.offsetParent === null) return;
+  // よく使う品名のクイックボタン
+  // 各内容品の「自分の内容品帳から選択」と「一覧から選択」の間に置き、
+  // 押すとその内容品の「名称」欄に入る
+  const QUICK_NAMES = ["camera w/o battery", "camera lens", "Trading card"];
 
+  const norm = (t) => (t || "").replace(/\s+/g, "");
+  function textOf(el) {
+    if (el.tagName === "INPUT") return norm(el.value);
+    return norm(el.innerText || el.textContent);
+  }
+  // 指定テキストを持つ「一番内側の」要素を全部探す
+  function findByText(text) {
+    const cands = Array.from(document.querySelectorAll(
+      "button, a, input[type=button], input[type=submit], label, div, span, p"
+    )).filter(el => el.offsetParent !== null && textOf(el) === text);
+    return cands.filter(el => !cands.some(o => o !== el && el.contains(o)));
+  }
+  // 要素の後ろにある最初の「名称」入力欄
+  function nameFieldAfter(el) {
+    const inputs = Array.from(document.querySelectorAll("input[type=text], input:not([type])"))
+      .filter(f => f.offsetParent !== null && !f.disabled && !f.readOnly &&
+        (el.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING));
+    return inputs.find(f => (f.placeholder || "").includes("名称")) || inputs[0] || null;
+  }
+  // a と b の共通の親の直下にある、それぞれの祖先（＝並んでいる兄弟要素）
+  function siblingPair(a, b) {
+    let pa = a;
+    while (pa.parentElement && !pa.parentElement.contains(b)) pa = pa.parentElement;
+    let pb = b;
+    while (pb.parentElement && pb.parentElement !== pa.parentElement) pb = pb.parentElement;
+    return pa.parentElement && pb.parentElement === pa.parentElement ? [pa, pb] : null;
+  }
+
+  function makeQuickBar(getNameField) {
     const bar = document.createElement("div");
-    bar.id = "jp-quick-names";
-    bar.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px;";
+    bar.className = "jp-quick-names";
+    bar.style.cssText =
+      "display:flex;gap:6px;flex-wrap:wrap;justify-content:center;align-items:center;" +
+      "flex:1 1 auto;margin:0 8px;";
     QUICK_NAMES.forEach(name => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.textContent = name;
-      b.style.cssText =
-        "padding:6px 12px;font-size:13px;border:1px solid #b71c1c;color:#b71c1c;" +
-        "background:#fff;border-radius:4px;cursor:pointer;font-family:inherit;";
-      b.addEventListener("mouseenter", () => { b.style.background = "#b71c1c"; b.style.color = "#fff"; });
-      b.addEventListener("mouseleave", () => { b.style.background = "#fff"; b.style.color = "#b71c1c"; });
-      b.addEventListener("click", (e) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = name;
+      btn.style.cssText =
+        "padding:6px 10px;font-size:13px;border:1px solid #b71c1c;color:#b71c1c;" +
+        "background:#fff;border-radius:4px;cursor:pointer;font-family:inherit;white-space:nowrap;";
+      btn.addEventListener("mouseenter", () => { btn.style.background = "#b71c1c"; btn.style.color = "#fff"; });
+      btn.addEventListener("mouseleave", () => { btn.style.background = "#fff"; btn.style.color = "#b71c1c"; });
+      btn.addEventListener("click", (e) => {
         e.preventDefault();
-        // その時点の名称欄を取得（DOM入れ替え対策で毎回探す）
-        const nf = fieldAfterText(["名称"], "input[type=text]") || nameField;
-        setValue(nf, name);
+        e.stopPropagation();
+        const nf = getNameField();
+        if (nf) setValue(nf, name);
       });
-      bar.appendChild(b);
+      bar.appendChild(btn);
     });
-    // 名称欄の直前（同じ親の中で input の前）に差し込む
-    nameField.insertAdjacentElement("beforebegin", bar);
+    return bar;
+  }
+
+  function addQuickNameButtons() {
+    const mine = findByText("自分の内容品帳から選択");
+    const lists = findByText("一覧から選択");
+    mine.forEach(m => {
+      // この内容品の「一覧から選択」（m より後ろで一番近いもの）
+      const l = lists.find(x => m.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
+      if (!l) return;
+      const pair = siblingPair(m, l);
+      if (!pair) return;
+      const [left, right] = pair;
+      const parent = left.parentElement;
+      if (parent.querySelector(":scope > .jp-quick-names")) return; // 二重設置防止
+
+      const bar = makeQuickBar(() => nameFieldAfter(right));
+      left.insertAdjacentElement("afterend", bar);
+      // 左右のボタンの間に横並びで収まるようにする
+      parent.style.display = "flex";
+      parent.style.alignItems = "center";
+      parent.style.justifyContent = "space-between";
+      left.style.flex = "0 0 auto";
+      right.style.flex = "0 0 auto";
+      left.style.float = "none";
+      right.style.float = "none";
+    });
   }
 
   function cameFromStep2() {
