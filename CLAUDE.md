@@ -20,7 +20,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `popup.html` / `popup.js` … ポップアップUI。住所貼り付け解析＆更新確認
   - `parser.js` … 住所解析の共通部品（parseAddress / toAscii / listReplacements / 州・郵便番号テーブル）。
     popup.html と content script（parser.js → content.js の順）の両方で読み込む（v1.31.0〜）
-  - `background.js` … 更新バッジ（サーバーのversion.jsonを定期確認）＋ウルスタ連携（実重量取得・追跡番号登録）
+  - `background.js` … ウルスタ連携（実重量取得・追跡番号登録）
   - `gmail.js` … Gmail上で日本郵便の控えメールを読み、ウルスタへ追跡番号を登録（v1.30.0〜）
 - `jp-post-server/` … Fold6配布用のミニ配信サーバー（依存ゼロ, port 3999）
   - `server.js` … `/` で配布ページHTML, `/version.json`, `/jp-post-autofill.zip`
@@ -31,7 +31,7 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.35.0
+## 現在のバージョン: 1.36.0
 
 ## 公開配信 (v1.12.0〜)
 
@@ -172,6 +172,7 @@ gh release create vX.Y.Z jp-post-server/jp-post-autofill.zip jp-post-server/vers
   入力欄の初期値として表示するよう ShippingManager.tsx を修正（defaultInput）。
 
 ### 更新まわり
+- v1.36.0〜: 拡張アイコンの赤バッジ「新」は廃止（ユーザー要望。復活させないこと）。新版の有無はポップアップ内だけに表示。
 - manifest の key で拡張IDを固定（更新時に削除・再登録が不要）。
   現在の拡張ID: aabahnoobagmbaikkgkhojamidpadfhh
 - Mac常駐エージェント（jp-post-agent）が ~/Downloads の最新zipを ~/Documents/jp-post-ext
