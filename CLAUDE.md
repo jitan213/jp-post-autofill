@@ -35,6 +35,12 @@ Fold6 では Lemur Browser で拡張を使う。
 
 - v1.37.0: 州名の無い住所を入力する時は、州名欄に残った前の値を消す。
 
+## Macの自動更新（GitHub直接取り込み）
+
+`jp-post-agent/install-github-sync.sh` を一度実行すると、launchd が1分ごとに GitHub の
+version.json を見て ~/Documents/jp-post-ext を更新する（Downloads への zip 保存は不要）。
+push したら、ユーザーは丸矢印を押すだけ。
+
 ## 公開配信 (v1.12.0〜)
 
 GitHub Releases を「常時公開の配信URL」として使用。Macサーバー起動不要で
