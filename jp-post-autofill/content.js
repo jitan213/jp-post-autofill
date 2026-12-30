@@ -100,6 +100,8 @@
       const stateField = fieldAfterText(["州名"], "input[type=text], textarea");
       if (stateField && d.state) setValue(stateField, d.state);
       else if (d.state) skipped.push("州名");
+      // 州名の無い住所を貼った時に、前の住所の州名が残らないように消す
+      else if (stateField && stateField.value) setValue(stateField, "");
 
       // 郵便番号
       const postalField = fieldAfterText(["郵便番号"], "input[type=text], input[type=tel]");

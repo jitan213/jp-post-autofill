@@ -31,7 +31,9 @@ Fold6 では Lemur Browser で拡張を使う。
   - `com.jexport.jppost.sync.plist` … 30秒ごと実行のlaunchd定義
   - `install-agent.command` / `uninstall-agent.command`
 
-## 現在のバージョン: 1.36.0
+## 現在のバージョン: 1.37.0
+
+- v1.37.0: 州名の無い住所を入力する時は、州名欄に残った前の値を消す。
 
 ## 公開配信 (v1.12.0〜)
 
